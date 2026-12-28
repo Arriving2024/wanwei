@@ -26,6 +26,7 @@ import javax.security.auth.x500.X500Principal
 internal class P0Identity {
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     init {
+        synchronized(identityLock) {
         if (!store.containsAlias(ALIAS)) {
             val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
             generator.initialize(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
@@ -37,6 +38,7 @@ internal class P0Identity {
                 .setCertificateNotAfter(Date(System.currentTimeMillis() + 5L * 365 * 86_400_000L))
                 .build())
             generator.generateKeyPair()
+        }
         }
     }
     val certificate: X509Certificate get() = store.getCertificate(ALIAS) as X509Certificate
@@ -68,6 +70,7 @@ internal class P0Identity {
         return SSLContext.getInstance("TLSv1.3").apply { init(arrayOf(manager), arrayOf(trust), SecureRandom()) }
     }
     companion object {
+        private val identityLock = Any()
         private const val ALIAS = "wanwei-p0-install-ec-v1"
         fun fingerprint(cert: X509Certificate): String = MessageDigest.getInstance("SHA-256").digest(cert.publicKey.encoded).joinToString("") { "%02x".format(it.toInt() and 255) }
         fun validateCertificate(cert: X509Certificate, pin: String, role: String) {

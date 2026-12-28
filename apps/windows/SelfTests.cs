@@ -175,6 +175,8 @@ internal static class SelfTests
         NativeConnectionRetrySelfTests.Run(Check);
         P0SelfTests.Run(Check);
         LocalWifiFixtureSelfTests.Run(Check);
+        PairingTokenSelfTests.Run(Check);
+        HubSelfTests.Run(Check);
         Console.WriteLine($"{passed} local checks passed including authenticated TLS loopback. No radio interoperability was tested by these checks.");
         return 0;
     }

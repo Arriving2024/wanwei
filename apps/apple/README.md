@@ -1,4 +1,10 @@
-# 万维 Apple 能力与配对准备工程
+# 万维 iPhone 和 iPad 工程
+
+0.5.0 个人预览工程支持从系统文件选择器取一份普通文件，打开系统分享面板。对方能否作为隔空投送目标出现由系统决定。另有无需安装本工程的浏览器收发与观看 Windows 投屏说明。未嵌入第三方 AirDrop 驱动。
+
+在 Mac 上解压后进入此目录，先运行 `bash check-on-mac.sh`。通过后打开 `WanweiAppleLab.xcodeproj`，选择自己的开发团队，按 Xcode 提示处理 Bundle ID 和 Wi-Fi Aware 授权，再选择已配对的 iPhone 或 iPad 运行。请在两台设备上分别验证文件选择、取消、分享面板和实际保存。
+
+本次仅在 Windows 做了 Swift 语法树、源码归属、Scheme、plist 与权限文件检查。0.5.0 尚未在 Xcode 编译、签名或安装。旧版的编译记录仅供参考。
 
 状态：Apple 0.1.1 源码加入了用户主动操作的系统配对准备页，已通过本次 [GitHub Mac 不签名编译](https://github.com/Arriving2024/wanwei/actions/runs/38702523633)。**签名、安装、系统配对和真机能力均未验证**。这里没有可安装的 IPA。
 
@@ -6,7 +12,7 @@
 
 使用步骤见 [Apple P0 快速开始](../../docs/apple-p0-quickstart.md)。历史 Windows 静态核验只检查工程引用、plist 和声明一致性；不代替 Xcode 编译或实际签名。GitHub Apple job 也只做不签名构建，不访问真机。
 
-首页只检查系统的 `WACapabilities.supportedFeatures` 与本应用声明的服务登记，提供可手动保存的 JSON 报告，不发起无线会话。单机报告的配对字段是 `not_requested_by_capability_probe`，不代表整个应用的配对历史。
+首页的能力探测只检查系统的 `WACapabilities.supportedFeatures` 与本应用声明的服务登记，提供可手动保存的 JSON 报告，不发起无线会话。单机报告的配对字段是 `not_requested_by_capability_probe`，不代表整个应用的配对历史。
 
 用户进入“系统配对准备”页后，应用只观察已获访问权限的配对设备数量；真机能力和服务登记通过时，提供官方 `DevicePairingView` / `DevicePicker` 控件，由用户点击并操作系统 PIN/确认流程。使用 `.userSpecifiedDevices` 限制为用户在系统界面选择或配对的设备。不会创建 `NetworkListener`、`NetworkBrowser` 或 `NetworkConnection`，也不使用返回的 endpoint 打开应用数据连接。
 
@@ -35,6 +41,7 @@
 |---|---|
 | `WanweiAppleLab/CapabilityReport.swift` | 查询能力、验证单一服务配置、构造不含网络身份信息的报告 |
 | `WanweiAppleLab/ContentView.swift` | 中文 SwiftUI 页面与用户主动导出 |
+| `WanweiAppleLab/SystemShareSection.swift` | 选择一份文件并持续持有系统授权直至分享结束 |
 | `WanweiAppleLab/PairingPreparationView.swift` | 用户主动的系统配对准备、可取消的数量观察及独立无身份报告；不创建数据连接 |
 | `WanweiAppleLab/Info.plist` | 声明 `_wanwei-lab._tcp`，发布与订阅两种角色 |
 | `WanweiAppleLab/WanweiAppleLab.entitlements` | 请求两种角色；最终以签名和系统处理为准 |

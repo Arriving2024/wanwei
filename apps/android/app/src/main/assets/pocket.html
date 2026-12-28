@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="same-origin">
+<meta name="color-scheme" content="dark">
+<title>万维 · 附近收发</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e141d;color:#f5f7fb;font:16px/1.6 system-ui,-apple-system,"Microsoft YaHei",sans-serif;min-height:100vh}main{width:min(100%,520px);margin:auto;padding:clamp(28px,9vh,88px) 20px 36px}
+header,footer,.tag{display:flex;align-items:center;gap:10px}header{margin-bottom:40px;color:#82f1d1;font-size:20px;font-weight:700}
+header svg{width:36px;height:36px}header span{color:#9eafc1;font:600 11px system-ui;letter-spacing:2px}
+.tag{font-size:13px;color:#81e4cc;margin-left:auto;letter-spacing:0;font-weight:500}
+.tag:before{content:'';display:block;width:7px;height:7px;border-radius:10px;background:currentColor}
+h1{font-size:31px;line-height:1.32;margin:12px 0}p{margin:0 0 20px;color:#b2c0cf;font-size:15px}
+section{border-radius:24px;padding:24px;background:#1a2431;border:1px solid #2a394b;box-shadow:0 15px 35px #080e152b}
+small,footer{font-size:13px;color:#9caec3;line-height:1.7}footer{margin:22px 4px}input,button,.cta{border:0;font:inherit;width:100%;border-radius:13px;min-height:50px;padding:12px 14px;color:inherit}input{background:#101823;border:1px solid #465871;margin:8px 0 18px;accent-color:#84f0d2}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #82c8ff;outline-offset:3px}#code{font-size:26px;font-weight:600;letter-spacing:.16em;text-align:center;font-variant-numeric:tabular-nums}button,.cta{display:block;color:#102923;background:#81edd0;font-weight:700;cursor:pointer;text-align:center;text-decoration:none}button:hover,.cta:hover{background:#9df9de}
+button:disabled{opacity:.5;cursor:default}.quiet{background:#253342;color:#ebf4ff;margin-top:12px}.quiet:hover{background:#34485e}
+[hidden]{display:none!important}#status{color:#9cebd7;margin:16px 0 0;overflow-wrap:anywhere}#status:empty{display:none}#status.err{color:#ffb7a8}#detail{font-weight:650;overflow-wrap:anywhere;margin:0 0 7px;color:#edf4ff}#sum{display:block;user-select:all;overflow-wrap:anywhere;margin:12px 0;font:12px/1.65 ui-monospace,monospace}progress{width:100%;height:12px;accent-color:#7ceaca;margin-top:20px}label{font-weight:550}
+</style>
+</head>
+<body><main>
+<header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 16 17 36 24 23 31 36 41 16M14 11 24 5 34 11" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>万维 <span>WANWEI</span><div class="tag">附近收发</div></header>
+<h1 id="heading">与身边的设备连接</h1>
+<p id="intro">输入对方万维屏幕上的 8 位收发码。文件只在本次临时 Wi-Fi 中传输。</p>
+<section>
+<form id="pair"><label for="code">本次收发码</label><input id="code" maxlength="16" type="text" inputmode="numeric" autocomplete="off" placeholder="0000 0000" required pattern="[0-9]{8}"><button id="join">查看本次收发</button></form>
+<div id="work" hidden><div id="detail"></div><div id="pick" hidden><label for="file">选一份文件</label><input id="file" type="file"></div><small id="sum"></small>
+<button id="go">接收文件</button></div>
+<progress hidden id="bar" max="100" value="0"></progress>
+<div id="status" role="status" aria-live="polite"></div>
+<a id="save" hidden class="cta" style="margin-top:18px">保存到本机</a>
+<button id="cancel" class="quiet" hidden>取消本次传输</button>
+</section>
+<footer>一次一份，可传多 GiB 文件。请确认两端剩余空间，下载后核对文件大小。页面仅通过临时网络提供，使用 HTTP 和 Wi-Fi 链路保护。请与信任的设备当面使用，避免传送敏感信息。</footer>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let pin='',task=null,current=null,localURL=null;
+const maximum=Number.MAX_SAFE_INTEGER;
+el('code').addEventListener('input',()=>{el('code').value=el('code').value.replace(/[^\d]/g,'').slice(0,8)});
+const bufferedLimit=8*1024*1024;
+const show=(msg,error=false)=>{el('status').textContent=msg;el('status').className=error?'err':''};
+const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':n<1073741824?(n/1048576).toFixed(2)+' MiB':(n/1073741824).toFixed(2)+' GiB';
+function nameToHeader(name){return btoa(Array.from(new TextEncoder().encode(name),v=>String.fromCharCode(v)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function nameFromHeader(data){return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}
+function request(op,file){
+  return new Promise((resolve,reject)=>{
+    const x=current=new XMLHttpRequest();
+    x.open('POST','/v1/'+op,true);
+    x.setRequestHeader('X-Wanwei-Code',pin);
+    if(file){x.setRequestHeader('X-Wanwei-Name',nameToHeader(file.name));x.setRequestHeader('Content-Type','application/octet-stream')}
+    if(op==='fetch')x.responseType='blob';
+    x.timeout=op==='info'?12000:0;
+    const started=performance.now();
+    if(op!=='info') (file?x.upload:x).onprogress=e=>{
+      if(e.lengthComputable && e.total){
+        el('bar').hidden=false;
+        el('bar').value=100*e.loaded/e.total;
+        const ms=performance.now()-started;
+        const rate=ms>400&&e.loaded>=1048576?'  ·  '+(e.loaded*1000/ms/1048576).toFixed(1)+' MiB/s':'';
+        show(e.loaded===e.total?'请等待对方确认和写入完成…':size(e.loaded)+' / '+size(e.total)+rate);
+      }
+    };
+    x.onload=()=>{
+      if(x.status===200)resolve(x.response);
+      else reject(new Error(({403:op==='info'?'收发码有误，或已有设备配对。':'对方未同意本次收发。',410:'本次口令已使用，请对方重新开启。',413:'文件大小超出设备支持范围。',507:'对方临时存储空间不足，请释放空间后重试。',429:'错误次数过多，请对方重新开启。'})[x.status]||'本次请求未完成，请检查二维码和文件。'))
+    };
+    x.onerror=x.ontimeout=()=>reject(new Error('连接已中断，请检查临时 Wi-Fi 和手机端状态。'));
+    x.onabort=()=>reject(new Error('已取消。请在手机端检查结果或结束本次连接。'));
+    x.send(file||null);
+  }).finally(()=>{current=null});
+}
+el('pair').onsubmit=async ev=>{
+  ev.preventDefault();if(current)return;
+  pin=el('code').value;el('join').disabled=true;show('正在核对收发码…');
+  try{
+    const p=(await request('info')).split('|');
+    if(p[0]!=='WW1'||!['upload','fetch'].includes(p[1]))throw new Error('对方的收发协议与当前页面不兼容。请重新扫描对方本次生成的网页码。');
+    const send=p[1]==='upload';
+    task={send};
+    if(!send){
+      task.name=nameFromHeader(p[2]);task.size=Number(p[3]);task.sha=p[4];
+      if(!Number.isInteger(task.size)||task.size<0||task.size>maximum||!/^[0-9a-f]{64}$/.test(task.sha))throw new Error('文件信息不完整。');
+      el('detail').textContent=task.name+' · '+size(task.size);
+      el('sum').textContent='发送方 SHA-256  '+task.sha;
+    }
+    el('code').value='';el('heading').textContent=send?'发一份文件给手机':'收到一份文件';
+    el('intro').textContent='点击后，请对方在手机上核对文件并确认。传输完成前保持页面打开。';
+    el('go').textContent=send?'请求发送':task.size>bufferedLimit?'用浏览器下载':'请求接收';
+    if(!send && task.size>bufferedLimit){
+      el('intro').textContent='请对方确认，浏览器会直接管理下载。请留出足够空间，保持临时 Wi-Fi 连接到下载完成。'
+    }
+    el('pick').hidden=!send;el('pair').hidden=true;el('work').hidden=false;show('');
+  }catch(e){show(e.message,true);el('join').disabled=false;pin=''}
+};
+el('cancel').onclick=()=>{if(current)current.abort()};
+el('go').onclick=async()=>{
+  if(!task||current)return;
+  const file=el('file').files[0];
+  if(task.send){
+    if(!file)return show('请先选择文件。',true);
+    if(file.size>maximum)return show('文件大小超出设备支持范围。',true);
+    if(new TextEncoder().encode(file.name).length>200)return show('文件名过长，请缩短后再选。',true);
+  }
+  el('go').hidden=true;el('file').disabled=true;el('cancel').hidden=false;show('等待手机确认，最长 45 秒…');
+  try{
+    if(task.send){
+      const p=(await request('upload',file)).split('|');
+      if(p[0]!=='WW1'||p[1]!=='received'||Number(p[2])!==file.size||!/^[0-9a-f]{64}$/.test(p[3]))throw new Error('没有收到完整回执，请核对手机状态。');
+      el('sum').textContent='接收方 SHA-256  '+p[3];
+      show('手机已收到 '+size(file.size)+'，请对方在手机上另存。');
+    }else if(task.size>bufferedLimit){
+      // Native browser download, no blob copy, URL secret or public file link.
+      const frame=document.createElement('iframe');
+      frame.name='wanwei_download';frame.hidden=true;frame.title='下载状态';
+      frame.onload=()=>{
+        try{
+          const msg=frame.contentDocument.body.textContent.trim();
+          if(msg)show('对方没有同意或下载未开始，请核对对方状态并重新创建连接。',true)
+        }catch(e){}
+      };
+      document.body.appendChild(frame);
+      const form=document.createElement('form');
+      form.method='post';form.action='/v1/save';form.target=frame.name;
+      const hidden=document.createElement('input');
+      hidden.type='hidden';hidden.name='code';hidden.value=pin;
+      form.appendChild(hidden);document.body.appendChild(form);
+      form.submit();setTimeout(()=>form.remove(),1000);
+      show('已请求下载。请对方在 45 秒内确认，再到浏览器的下载列表查看进度、取消或打开文件。这里无法判断是否已经保存。');
+    }else{
+      const blob=await request('fetch');
+      if(blob.size!==task.size)throw new Error('文件大小不符，请重新连接。');
+      localURL=URL.createObjectURL(blob);el('save').href=localURL;el('save').download=task.name;el('save').hidden=false;
+      show('已收齐 '+size(blob.size)+'，请点下方按钮保存后再关页面。');
+    }
+  }catch(e){show(e.message,true)}
+  finally{pin='';el('bar').hidden=true;el('cancel').hidden=true}
+};
+window.addEventListener('pagehide',()=>{if(localURL)URL.revokeObjectURL(localURL)});
+</script></body></html>

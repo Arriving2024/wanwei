@@ -1,4 +1,7 @@
+param([switch]$Preview,[switch]$Offline)
 $ErrorActionPreference = 'Stop'
+$variant = if ($Preview) { 'preview' } else { 'debug' }
+$taskVariant = if ($Preview) { 'Preview' } else { 'Debug' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $appConfiguration = Get-Content -LiteralPath (Join-Path $projectRoot 'apps\android\app\build.gradle.kts') -Raw
 $versionMatch = [regex]::Match($appConfiguration, 'versionName\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
@@ -22,16 +25,18 @@ Push-Location (Join-Path $projectRoot 'apps\android')
 try {
     # Compile host tests with Gradle, run them directly below. Gradle's test-worker argfile
     # mishandles this workspace's Unicode path on this Windows/JDK combination.
-    & $gradlePath @proxyArguments --no-daemon --console=plain ':app:assembleDebug' ':app:lintDebug' ':app:compileDebugUnitTestKotlin'
+    if ($Offline) { $proxyArguments += '--offline' }
+    & $gradlePath @proxyArguments --no-daemon --console=plain ":app:assemble$taskVariant" ":app:lint$taskVariant" ":app:compile$($taskVariant)UnitTestKotlin"
     if ($LASTEXITCODE -ne 0) { throw 'Android build or lint failed.' }
     $dependencyCache = Join-Path $env:GRADLE_USER_HOME 'caches\modules-2\files-2.1'
     $junitJar = Get-ChildItem -LiteralPath (Join-Path $dependencyCache 'junit\junit\4.13.2') -Filter 'junit-4.13.2.jar' -File -Recurse | Select-Object -First 1
     $hamcrestJar = Get-ChildItem -LiteralPath (Join-Path $dependencyCache 'org.hamcrest\hamcrest-core\1.3') -Filter 'hamcrest-core-1.3.jar' -File -Recurse | Select-Object -First 1
     $kotlinJar = Get-ChildItem -LiteralPath (Join-Path $dependencyCache 'org.jetbrains.kotlin\kotlin-stdlib') -Filter 'kotlin-stdlib-*.jar' -File -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
-    if (-not $junitJar -or -not $hamcrestJar -or -not $kotlinJar) { throw 'Host test runtime dependency missing.' }
-    $testClasspath = @($junitJar.FullName, $hamcrestJar.FullName, $kotlinJar.FullName,
-        (Join-Path $projectRoot 'apps\android\app\build\tmp\kotlin-classes\debug'),
-        (Join-Path $projectRoot 'apps\android\app\build\tmp\kotlin-classes\debugUnitTest')) -join ';'
+    $qrJar = Get-ChildItem -LiteralPath (Join-Path $dependencyCache 'com.google.zxing\core\3.5.4') -Filter 'core-3.5.4.jar' -File -Recurse | Select-Object -First 1
+    if (-not $junitJar -or -not $hamcrestJar -or -not $kotlinJar -or -not $qrJar) { throw 'Host test runtime dependency missing.' }
+    $testClasspath = @($junitJar.FullName, $hamcrestJar.FullName, $kotlinJar.FullName, $qrJar.FullName,
+        (Join-Path $projectRoot "apps\android\app\build\tmp\kotlin-classes\$variant"),
+        (Join-Path $projectRoot "apps\android\app\build\tmp\kotlin-classes\$($variant)UnitTest")) -join ';'
     $testClasses = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'apps\android\app\src\test') -Recurse -File -Filter '*Test.kt' | ForEach-Object {
         $testSource = Get-Content -LiteralPath $_.FullName -Raw
         $packageMatch = [regex]::Match($testSource, '(?m)^package\s+([A-Za-z0-9_.]+)\s*$')
@@ -41,12 +46,13 @@ try {
     if ($testClasses.Count -eq 0) { throw 'No Android host policy tests found.' }
     & (Join-Path $javaDir.FullName 'bin\java.exe') '-cp' $testClasspath 'org.junit.runner.JUnitCore' @testClasses
     if ($LASTEXITCODE -ne 0) { throw 'Android host policy tests failed.' }
-    $apk = Join-Path $projectRoot 'apps\android\app\build\outputs\apk\debug\app-debug.apk'
+    $apk = Join-Path $projectRoot "apps\android\app\build\outputs\apk\$variant\app-$variant.apk"
     $outputDirectory = Join-Path $projectRoot 'artifacts\android'
     New-Item -ItemType Directory -Force $outputDirectory | Out-Null
-    Copy-Item -LiteralPath $apk -Destination (Join-Path $outputDirectory "wanwei-android-lab-$appVersion-debug.apk")
+    $outName = if ($Preview) { "wanwei-android-$appVersion-preview.apk" } else { "wanwei-android-lab-$appVersion-debug.apk" }
     $signer = Join-Path $env:ANDROID_HOME 'build-tools\36.0.0\apksigner.bat'
     & $signer verify --verbose $apk
     if ($LASTEXITCODE -ne 0) { throw 'Android APK signature validation failed.' }
-    Get-FileHash -LiteralPath (Join-Path $outputDirectory "wanwei-android-lab-$appVersion-debug.apk") -Algorithm SHA256
+    Copy-Item -LiteralPath $apk -Destination (Join-Path $outputDirectory $outName)
+    Get-FileHash -LiteralPath (Join-Path $outputDirectory $outName) -Algorithm SHA256
 } finally { Pop-Location }

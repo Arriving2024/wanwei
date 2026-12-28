@@ -39,7 +39,7 @@ internal data class P0DirectPath(override val evidenceId: String, override val i
     override val observedAtElapsedMs: Long) : P0TransferPath
 internal data class P0LocalHotspotPath(override val evidenceId: String, override val interfaceName: String,
     override val localAddress: String, val prefixLength: Int, val exactPeerAddress: String, val sessionId: String,
-    override val signature: String, override val observedAtElapsedMs: Long) : P0TransferPath
+    override val signature: String, override val observedAtElapsedMs: Long, val userConfirmed: Boolean = false) : P0TransferPath
 internal data class P0TransferUpdate(val state: String, val message: String, val listenPort: Int? = null,
     val offerPending: Boolean = false, val finished: Boolean = false)
 
@@ -55,6 +55,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
     private val rendezvous = AtomicReference<P0Rendezvous.Responder?>(null)
     private val reportSnapshot = AtomicReference<String?>(null)
     @Volatile private var cleanupLocked = false
+    @Volatile private var ordinaryLocalHotspot = false
     private enum class OfferConsent { USER_ACCEPTED, USER_DECLINED, OPERATOR_PREAUTHORIZED }
     private val offerDecision = AtomicReference<CompletableFuture<OfferConsent>?>(null)
     @Volatile private var phaseDeadline = 0L
@@ -63,7 +64,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
     val retryLocked: Boolean get() = cleanupLocked
     fun report(): JSONObject? = reportSnapshot.get()?.let(::JSONObject)
     fun acceptOffer(accept: Boolean) { offerDecision.get()?.complete(if (accept) OfferConsent.USER_ACCEPTED else OfferConsent.USER_DECLINED) }
-    fun acceptFixedFixtureByOperator(): Boolean = offerDecision.get()?.complete(OfferConsent.OPERATOR_PREAUTHORIZED) ?: false
+    fun acceptFixedFixtureByOperator(): Boolean = !ordinaryLocalHotspot && (offerDecision.get()?.complete(OfferConsent.OPERATOR_PREAUTHORIZED) ?: false)
     fun cancel(reason: String = "CANCELLED") {
         if (!active.get()) return
         cancelled.compareAndSet(null, reason)
@@ -76,16 +77,19 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
     fun startSenderAutomatically(peerPin: String) = start("sender", peerPin, null, null, false, true)
     fun startLocalHotspotFixture(peerPin: String, receiver: Boolean, operatorPreauthorized: Boolean = true) =
         start(if (receiver) "receiver" else "sender", peerPin, null, null, operatorPreauthorized, false, true)
+    fun startLocalHotspotUser(peerPin: String, receiver: Boolean) =
+        start(if (receiver) "receiver" else "sender", peerPin, null, null, false, false, false, true)
 
     private fun start(role: String, peerPin: String, peerAddress: String?, port: Int?, operatorPreauthorized: Boolean,
-                      automaticPortExchange: Boolean, localHotspotFixture: Boolean = false) {
+                      automaticPortExchange: Boolean, localHotspotFixture: Boolean = false, localHotspotUser: Boolean = false) {
         if (cleanupLocked) return
         if (!active.compareAndSet(false, true)) return
+        ordinaryLocalHotspot = localHotspotUser
         cancelled.set(null)
         val initialPath = pathProvider()
         val executor = Executors.newSingleThreadExecutor()
         executor.execute {
-            val report = JSONObject().put("schema", "wanwei-android-transfer/0.1").put("appVersion", "0.3.2")
+            val report = JSONObject().put("schema", "wanwei-android-transfer/0.1").put("appVersion", BuildConfig.VERSION_NAME)
                 .put("id", UUID.randomUUID().toString()).put("role", role).put("startedAtUtc", Instant.now().toString())
                 .put("fixture", P0Protocol.FIXTURE).put("expectedSizeBytes", P0Protocol.SIZE).put("expectedSha256", P0Protocol.HASH)
                 .put("localIdentity", localPin).put("confirmedPeerIdentity", peerPin)
@@ -95,10 +99,11 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                 .put("fileSyncSucceeded", false).put("renameSucceeded", false).put("directorySyncSucceeded", false)
                 .put("operatorFixturePreauthorized", operatorPreauthorized).put("userAcceptedOffer", false)
                 .put("preauthorizationSource", if (operatorPreauthorized) { if (localHotspotFixture) "debug_shell_memory_fixed_fixture_consent" else "debug_private_file_usb_lab" } else JSONObject.NULL)
-                .put("tcpRole", if (localHotspotFixture || role == "receiver") "server" else "client")
-                .put("tlsRole", if (localHotspotFixture || role == "receiver") "server" else "client")
-                .put("endpointSource", if (localHotspotFixture) "shell_assisted_native_dhcp_gateway_and_unique_new_android_ipv4_interface" else "native_wifi_direct")
+                .put("tcpRole", if (localHotspotFixture || localHotspotUser || role == "receiver") "server" else "client")
+                .put("tlsRole", if (localHotspotFixture || localHotspotUser || role == "receiver") "server" else "client")
+                .put("endpointSource", if (localHotspotUser) "user_confirmed_two_way_codes" else if (localHotspotFixture) "shell_assisted_native_dhcp_gateway_and_unique_new_android_ipv4_interface" else "native_wifi_direct")
                 .put("debugLocalHotspotFixture", localHotspotFixture)
+                .put("ordinaryLocalHotspotUser", localHotspotUser)
                 .put("sessionResumptionPolicy", "fresh_SSLContext_once_session_tickets_disabled_no_early_application_data")
             var hintResponder: P0Rendezvous.Responder? = null
             var hintClosed = true
@@ -119,7 +124,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
             var auxiliaryReader: Thread? = null
             val started = now()
             phaseDeadline = started + 30_000
-            absoluteDeadline = started + 210_000 // TCP/TLS 30 seconds + authenticated session 180 seconds.
+            absoluteDeadline = started + if(localHotspotUser) 90_000 else 210_000
             val watchdog = Executors.newSingleThreadScheduledExecutor()
             watchdog.scheduleAtFixedRate({
                 val failure = when {
@@ -165,16 +170,20 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                 if (localHotspotFixture && (!BuildConfig.DEBUG ||
                         (app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
                         !operatorPreauthorized || automaticPortExchange)) P0Protocol.fail("INVALID_MESSAGE")
+                if (localHotspotUser && (localHotspotFixture || operatorPreauthorized || automaticPortExchange)) P0Protocol.fail("INVALID_MESSAGE")
                 if (!P0Protocol.fingerprint.matches(peerPin)) P0Protocol.fail("IDENTITY_MISMATCH")
                 ensureCurrent(initialPath)
                 val path = initialPath ?: P0Protocol.fail("DIRECT_PATH_UNVERIFIED")
                 val direct = path as? P0DirectPath
                 val hotspot = path as? P0LocalHotspotPath
-                if (localHotspotFixture != (hotspot != null)) P0Protocol.fail("DIRECT_PATH_UNVERIFIED")
+                if(!LocalHotspotSafety.userTransferModeAllowed(localHotspotUser, localHotspotFixture, operatorPreauthorized,
+                    automaticPortExchange, hotspot?.userConfirmed == true)) P0Protocol.fail("INVALID_MESSAGE")
+                if ((localHotspotFixture || localHotspotUser) != (hotspot != null) ||
+                    (hotspot != null && hotspot.userConfirmed != localHotspotUser)) P0Protocol.fail("DIRECT_PATH_UNVERIFIED")
                 if (automaticPortExchange && (direct == null || direct.localIsOwner)) P0Protocol.fail("AUTOMATIC_ROLE_UNSUPPORTED")
                 report.put("interfaceName", path.interfaceName).put("nativeLocalAddress", path.localAddress)
                     .put("directPathVerified", direct != null).put("localHotspotPathVerified", hotspot != null)
-                    .put("portExchange", if (localHotspotFixture) "debug_shell_memory_bound_listener_port" else if (automaticPortExchange) "native_unicast_udp_hint_then_pinned_tls13" else "manual_out_of_band_lab_parameters")
+                    .put("portExchange", if(localHotspotUser) "user_visible_manual_listener_port" else if (localHotspotFixture) "debug_shell_memory_bound_listener_port" else if (automaticPortExchange) "native_unicast_udp_hint_then_pinned_tls13" else "manual_out_of_band_lab_parameters")
                     .put("portHintEstablishesIdentity", false)
                 if (direct != null) report.put("directEvidenceId", direct.evidenceId).put("nativeGroupOwnerAddress", direct.groupOwnerAddress)
                 if (hotspot != null) report.put("localHotspotSessionId", hotspot.sessionId)
@@ -182,7 +191,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                     .put("ordinaryProductEndpointDiscoveryVerified", false)
                 val local = ipv4(path.localAddress)
                 val raw: Socket
-                if (localHotspotFixture || role == "receiver") {
+                if (localHotspotFixture || localHotspotUser || role == "receiver") {
                     val server = ServerSocket()
                     listener.set(server)
                     server.reuseAddress = false
@@ -194,7 +203,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                         rendezvous.set(hintResponder)
                         hintClosed = false
                     }
-                    publish("listening", if (automaticPortExchange) "已准备接收，请在电脑点击发送；本次端口自动交换，收到请求后仍需确认。" else "等待发送端：${local.hostAddress}:${server.localPort}。端口需通过线下实验参数交给对端。", server.localPort)
+                    publish("listening", if(localHotspotUser) "已准备本次测试，请把下方端口填入电脑；收到文件时还需点接受。" else if (automaticPortExchange) "已准备接收，请在电脑点击发送；本次端口自动交换，收到请求后仍需确认。" else "等待发送端：${local.hostAddress}:${server.localPort}。端口需通过线下实验参数交给对端。", server.localPort)
                     raw = server.accept(); socket.set(raw)
                     hintResponder?.let { hintClosed = it.closeAndConfirm(); rendezvous.compareAndSet(it, null) }
                     if (!hintClosed) P0Protocol.fail("PORT_EXCHANGE_CLEANUP_UNCONFIRMED")
@@ -220,7 +229,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                 val context = identity.newContext(peerPin) // New context after accept: one peer, one handshake, one task.
                 tls = context.socketFactory.createSocket(raw, raw.inetAddress.hostAddress, raw.port, true) as SSLSocket
                 socket.set(tls)
-                val tlsClient = !localHotspotFixture && role == "sender"
+                val tlsClient = !localHotspotFixture && !localHotspotUser && role == "sender"
                 tls!!.useClientMode = tlsClient
                 tls!!.enabledProtocols = arrayOf("TLSv1.3")
                 if (!tlsClient) tls!!.needClientAuth = true
@@ -232,7 +241,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
                 P0Identity.validateCertificate(certificate, peerPin, if (tlsClient) "server" else "client")
                 if (tls!!.session.protocol != "TLSv1.3") P0Protocol.fail("IDENTITY_MISMATCH")
                 authenticated = true
-                absoluteDeadline = now() + 180_000
+                absoluteDeadline = minOf(absoluteDeadline, now() + if(localHotspotUser) 60_000 else 180_000)
                 report.put("applicationIdentityAuthenticated", true).put("tlsHandshakeCompleted", true)
                     .put("authenticatedPeerIdentity", P0Identity.fingerprint(certificate)).put("tlsProtocol", tls!!.session.protocol)
                     .put("tlsCipherSuite", tls!!.session.cipherSuite).put("peerPublicKeyProof", "platform_TLS13_mutual_certificate_verify")
@@ -483,7 +492,7 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
         val actual = pathProvider() ?: return false
         if (expected == null || actual::class != expected::class || actual.signature != expected.signature || actual.localAddress != expected.localAddress || actual.interfaceName != expected.interfaceName || android.os.SystemClock.elapsedRealtime() - actual.observedAtElapsedMs > 5_000) return false
         if (actual is P0LocalHotspotPath && expected is P0LocalHotspotPath &&
-            (actual.sessionId != expected.sessionId || actual.exactPeerAddress != expected.exactPeerAddress || actual.prefixLength != expected.prefixLength)) return false
+            (actual.sessionId != expected.sessionId || actual.exactPeerAddress != expected.exactPeerAddress || actual.prefixLength != expected.prefixLength || actual.userConfirmed != expected.userConfirmed)) return false
         return runCatching { NetworkInterface.getByName(actual.interfaceName)?.inetAddresses?.toList()?.any { it.hostAddress == actual.localAddress } == true }.getOrDefault(false)
     }
     private fun ensureCurrent(expected: P0TransferPath?) {
@@ -498,11 +507,14 @@ internal class P0TransferSession(context: Context, private val identity: P0Ident
         try {
             FileOutputStream(temporary).use { it.write(report.toString(2).toByteArray(Charsets.UTF_8)); it.fd.sync() }
             if (!temporary.renameTo(File(directory, "latest-transfer.json"))) throw java.io.IOException("report_commit_failed")
-            if (report.optBoolean("debugLocalHotspotFixture")) {
+            if (report.optBoolean("debugLocalHotspotFixture") || report.optBoolean("ordinaryLocalHotspotUser")) {
                 val id = report.optString("localHotspotSessionId")
                 val role = report.optString("role")
                 if (runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false) && role in setOf("sender", "receiver")) {
-                    val snapshot = File(directory, "local-wifi-fixture-$id-$role.json")
+                    val label = if(report.optBoolean("ordinaryLocalHotspotUser")) "user" else "fixture"
+                    val task = report.optString("id")
+                    val suffix = if(label == "user" && runCatching { UUID.fromString(task).toString() == task }.getOrDefault(false)) "-$task" else ""
+                    val snapshot = File(directory, "local-wifi-$label-$id-$role$suffix.json")
                     val pending = File(directory, "${snapshot.name}.tmp")
                     FileOutputStream(pending).use { it.write(report.toString(2).toByteArray(Charsets.UTF_8)); it.fd.sync() }
                     if (!pending.renameTo(snapshot)) throw java.io.IOException("report_commit_failed")

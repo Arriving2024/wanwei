@@ -50,7 +50,7 @@ internal sealed record P0Path(IPAddress Local, IPAddress Remote, string Interfac
 internal sealed class P0TransferStatus
 {
     public string Schema { get; } = "wanwei.p0.transfer/1";
-    public string AppVersion { get; } = "0.3.2";
+    public string AppVersion { get; } = Program.Version;
     public string RunId { get; } = Guid.NewGuid().ToString("N");
     public DateTimeOffset StartedUtc { get; } = DateTimeOffset.UtcNow;
     public string Role { get; set; } = "not_started";
@@ -338,6 +338,19 @@ internal sealed class P0Transfer(P0Identity identity, string reportDirectory, Ac
             }
             try { storage?.Dispose(); status.TemporaryFileCleanupConfirmed = storage?.CleanupConfirmed ?? true; }
             catch { status.TemporaryFileCleanupConfirmed = false; status.ErrorCode ??= "STORAGE_CLEANUP_UNCONFIRMED"; }
+            // A refusal is a terminal TLS message. The receive side already has
+            // an outstanding read to detect premature DATA. Disposing both
+            // directions immediately can reset TCP before the peer sees REJECT.
+            // Give the peer a bounded opportunity to process it and close.
+            if (receiver && status.State is "rejected" or "storage_rejected" && tls is not null && pendingFrame is not null)
+            {
+                try
+                {
+                    await tls.ShutdownAsync().WaitAsync(TimeSpan.FromMilliseconds(600)).ConfigureAwait(false);
+                    await pendingFrame.WaitAsync(TimeSpan.FromMilliseconds(900)).ConfigureAwait(false);
+                }
+                catch (Exception) { /* EOF, peer close and the bounded timeout all lead to disposal below. */ }
+            }
             bool socketsClosed = status.RendezvousControlClosed != false;
             try { tls?.Dispose(); } catch { socketsClosed = false; }
             try { socket?.Dispose(); } catch { socketsClosed = false; }

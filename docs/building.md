@@ -1,5 +1,41 @@
 # 从源码构建
 
+## 0.5.0 预览版
+
+### 官网与离线验证
+
+直接打开 `site/index.html` 即可预览官网。`python scripts/Package-Site.py` 只打包九个静态文件，写入 `artifacts/wanwei-site-0.5.0-beta.1.zip`。解压到静态站点根目录或项目子目录并保留相对路径。官网静态包不含安装包、个人密钥或报告。安卓二维码、安卓按钮和 Windows 按钮均指向 GitHub 上对应的 0.5.0 Beta 1 附件。更新版本时一并替换二维码、下载地址、文案和版本断言。
+
+`node scripts/Test-Site.cjs` 需要 Node.js、Playwright、Edge 和 Playwright WebKit。在临时回环端口与文件系统上复测导航、图片、交互、十种宽度和下载目标。测试只验证本地站点，不打开外部下载链接。若有本地套件，可将公开和离线站点目录作为两个参数传入。
+
+### 客户端构建
+
+保留 Android、Windows 两个目录的相对位置，Windows 项目嵌入安卓目录中的本地访客页。Windows 锁定 .NET SDK 10.0.401 和 QRCoder 1.8.0。便携包自带 .NET、Windows Desktop 与 ASP.NET Core 运行时。安卓需 JDK 17、SDK 36、Build Tools 36.0.0 和 Gradle 8.13。源码不包含任何密钥。
+
+Windows 项目工具已就绪时，在仓库根目录按需运行以下命令。第一组不安装程序也不打开无线开关。
+
+```powershell
+.\scripts\Test-Windows.ps1
+.\scripts\Package-Windows.ps1
+.\scripts\Build-Android.ps1 -Preview
+```
+
+构建脚本支持热缓存下的 `-Offline`。Android 输出在 `artifacts/android/wanwei-android-0.5.0-preview.apk`，安装时用 `.\scripts\Install-Android.ps1 -Preview`。只接受一台已授权的 USB 手机。预览包用本机开发证书签名，关闭调试且无 USB 实验预授权组件。签名不同时不要为升级卸载旧应用。保留实验室入口和此前的 Debug 构建。
+
+没有项目工具时可在 Android Studio 或标准 Android 开发环境进入 `apps/android` 执行 `.\gradlew.bat :app:assemblePreview :app:lintPreview :app:testPreviewUnitTest`。Windows 单元测试工作进程若无法读取中文路径，请使用上面的工程内脚本或一个兼容的工作目录。
+
+- `scripts/Test-GuestInterop.cjs` 用已编译的 Kotlin 主类、测试类、Kotlin 标准库、ZXing Core、JUnit 组成 `WANWEI_JVM_CP`，并从环境读取 `WANWEI_JAVA`、`WANWEI_DOTNET` 和 `WANWEI_APP`（应用 DLL）。配置 Playwright、Edge 与 WebKit 后可运行。令 `WANWEI_LARGE_TEST=1` 额外检查 256 MiB 写入和落盘摘要。
+- `node scripts/Test-WindowsGuest.cjs <Windows可执行文件>` 使用相同浏览器检查 Windows 访客服务，仅监听回环。
+- `node scripts/Test-PreviewEmulator.cjs <Windows可执行文件> <预览APK>` 只针对项目模拟器 `wanwei_api36`。先构建 `:app:assemblePreviewAndroidTest`，测试组件在独立 APK 内，测试后移除。测试用 ADB 端口转发，不能用于无线性能结论。
+- `node scripts/Test-LargeTransfer.cjs <Windows可执行文件>` 使用同一套 JVM 环境和浏览器检查 32 MiB 加 73 字节样本。加 `--bulk` 执行 4 GiB 加 73 字节的 Windows / Kotlin 回环，或用 `--browser-bulk` 检查两种浏览器同等大小的原生下载和上传。设置 `WANWEI_BULK_DIR` 指向支持大文件和硬链接的独立工作目录，请预留 16 GiB 以上可用空间。测试后只删除本轮样本。
+- `WANWEI_APK_BULK=4G` 让前述模拟器测试执行 4 GiB 加 73 字节双向回环，需 AVD 的数据分区有至少两份大文件空间。`WANWEI_APK_BULK=1` 使用 512 MiB 加 73 字节样本。
+- `node scripts/Test-CastRehearsal.cjs <Windows可执行文件>` 从离屏 WPF 控件真实进入本机试投，使用测试浏览器并核验清屏、两端停止、关端口和重试。`node scripts/Test-Cast.cjs <Windows可执行文件>` 检查动态测试图、错码、拒绝、已占用连接和浏览器帧间隔。两者只使用回环，均不采集桌面。
+- `Wanwei.Windows.exe --cast-gpu-check` 建立图形设备，`--cast-visual-check` 只采集本程序自行生成的离屏色块，`--wifi-links` 只读取无线状态。图形测试需要本机图形支持。应用是 Windows 图形程序，建议将自测输出重定向到本地日志。
+- 只有主动运行 `Wanwei.Windows.exe --guest-radio-check` 时才执行该项独立建网检查。它不自动打开无线开关，不创建文件服务。电脑需先开启 Wi-Fi，系统可能切换无线状态。
+- `scripts/Test-AppleStructure.py` 需 tree-sitter、tree-sitter-swift、openstep-parser。Mac 上用 `bash apps/apple/check-on-mac.sh` 做真正的不签名构建。
+
+## 旧版实验室记录与环境说明
+
 更新：2026-10-18。Windows 与 Android 开发源码为 0.3.2，已加入自动端口提示和 Android 重连清理修复；已发布 0.3.1 的物理设备结果与新流程待验项目见[文件实验记录](p0-file-transfer.md)。源码不包含 SDK、原始设备报告、签名密钥或个人媒体。
 
 ## Windows

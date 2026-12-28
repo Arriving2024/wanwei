@@ -6,9 +6,15 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.3.2</Version>
+    <Version>0.5.0</Version>
     <AssemblyName>Wanwei.Windows</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="QRCoder" Version="[1.8.0]" />
+    <EmbeddedResource Include="cast.html" LogicalName="Wanwei.CastPage" />
+    <EmbeddedResource Include="../android/app/src/main/assets/pocket.html" LogicalName="Wanwei.PocketPage" />
+  </ItemGroup>
 </Project>

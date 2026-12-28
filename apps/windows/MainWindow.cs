@@ -9,6 +9,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Windows.Shell;
 using System.Windows.Interop;
+using System.Windows.Automation;
 using Windows.Devices.WiFiDirect;
 
 namespace Wanwei;
@@ -20,6 +21,8 @@ public sealed class MainWindow : Window, IPairingUi
     private readonly Button advertise = MakeButton("允许本次被发现 · 30 秒", false);
     private readonly Button pair = MakeButton("等待连接请求 · 60 秒", false);
     private readonly Button startFileTransfer = MakeButton("开始 1 MiB 文件互传", true);
+    private readonly Button localWifiTransfer = MakeButton("临时直连 · 测试文件", true);
+    private LocalWifiUserWindow? localWifiWindow;
     private readonly Button stop = MakeButton("停止", false);
     private readonly Button export = MakeButton("导出本次报告", false);
     private readonly TextBlock state = Text("准备就绪", 20, "#F4F7FF");
@@ -64,7 +67,7 @@ public sealed class MainWindow : Window, IPairingUi
         Content = root;
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
-        var tag = Text("WINDOWS  /  P0.3.2", 12, "#84B9FF");
+        var tag = Text("WINDOWS  /  " + Program.Version, 12, "#84B9FF");
         tag.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(tag, Dock.Right); header.Children.Add(tag);
         header.Children.Add(Text("万维计划", 24, "#FFFFFF"));
@@ -72,7 +75,7 @@ public sealed class MainWindow : Window, IPairingUi
 
         var intro = new StackPanel { Margin = new Thickness(0, 0, 0, 22) };
         intro.Children.Add(Text("让附近设备建立直连。", 31, "#F4F7FF"));
-        intro.Children.Add(Text("目标：附近直连，高速传输，保留原 Wi-Fi。", 15, "#BACBE3", new Thickness(0, 10, 0, 0)));
+        intro.Children.Add(Text("目标：附近直连，高速传输。支持保网优先与速度优先；必要时临时换网，结束后恢复。", 15, "#BACBE3", new Thickness(0, 10, 0, 0)));
         var boundary = Text("可选 1 MiB 合成文件互传实验：完整指纹确认、双方认证、收件确认及哈希校验。真机互传待验收。", 13, "#FFCB88", new Thickness(0, 8, 0, 0));
         intro.Children.Add(boundary);
         if (labBootstrap is not null) intro.Children.Add(Text("USB 实验预授权已开启：仅一次连接、最多两次固定 1 MiB 数据。仅应用确认自动处理；PIN 与系统 WLAN 冲突仍需人工处理。连接最多 600 秒，可随时停止。", 13, "#FFCB88", new Thickness(0, 8, 0, 0)));
@@ -84,6 +87,9 @@ public sealed class MainWindow : Window, IPairingUi
         stop.IsEnabled = false; export.IsEnabled = false;
         if (labBootstrap is not null) probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = transferExperiment.IsEnabled = false;
         actionArea.Children.Add(startFileTransfer);
+        AutomationProperties.SetAutomationId(localWifiTransfer, "OpenLocalWifiUserWindow");
+        actionArea.Children.Add(localWifiTransfer);
+        if (labBootstrap is not null) localWifiTransfer.IsEnabled = false;
         actionArea.Children.Add(buttons);
         actionArea.Children.Add(transferExperiment);
         actionArea.Children.Add(state); state.Margin = new Thickness(0, 18, 0, 5);
@@ -109,9 +115,14 @@ public sealed class MainWindow : Window, IPairingUi
         advertise.Click += async (_, _) => await RunAsync(null, 30);
         pair.Click += async (_, _) => await RunAsync(null, pairingSeconds: 60);
         startFileTransfer.Click += async (_, _) => await StartFileTransferAsync();
+        localWifiTransfer.Click += (_, _) => OpenLocalWifiWindow();
         stop.Click += (_, _) => { operation?.Cancel(); state.Text = "正在停止…"; stop.IsEnabled = false; };
         export.Click += (_, _) => Export();
         Closing += (_, e) => {
+            if (localWifiWindow is not null)
+            {
+                e.Cancel = true; closeWhenDone = true; localWifiWindow.Close(); return;
+            }
             if (operation is null) return;
             e.Cancel = true; closeWhenDone = true; operation.Cancel();
             state.Text = "正在停止本次无线操作，随后关闭…";
@@ -119,18 +130,34 @@ public sealed class MainWindow : Window, IPairingUi
         Closed += (_, _) => identity.Dispose();
     }
 
+    private void OpenLocalWifiWindow()
+    {
+        if (localWifiWindow is not null) { localWifiWindow.Activate(); return; }
+        if (operation is not null || restartRequired || LocalWifiUserWindow.RestartRequired || labBootstrap is not null) return;
+        localWifiWindow = new LocalWifiUserWindow(reportDirectory) { Owner = this };
+        probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = localWifiTransfer.IsEnabled = transferExperiment.IsEnabled = false;
+        localWifiWindow.Closed += (_, _) => {
+            localWifiWindow = null;
+            restartRequired |= LocalWifiUserWindow.RestartRequired;
+            probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = localWifiTransfer.IsEnabled = transferExperiment.IsEnabled = !restartRequired && labBootstrap is null;
+            if (restartRequired) { state.Text = "临时直连清理或恢复未确认"; hint.Text = "请检查 Wi-Fi，关闭重开程序后再试。"; }
+            if (closeWhenDone) Dispatcher.BeginInvoke(new Action(Close));
+        };
+        localWifiWindow.Show();
+    }
+
     private async Task StartFileTransferAsync()
     {
         // A single explicit action fixes the run's file mode before any await.
         // Diagnostic pairing keeps its independent checkbox / 20-second mode.
-        if (operation is not null || restartRequired || labBootstrap is not null) return;
+        if (operation is not null || restartRequired || LocalWifiUserWindow.RestartRequired || localWifiWindow is not null || labBootstrap is not null) return;
         transferExperiment.IsChecked = true;
         await RunAsync(null, pairingSeconds: 60);
     }
 
     private async Task RunAsync(int? seconds, int? advertisementSeconds = null, int? pairingSeconds = null, int? cancelAfterMs = null)
     {
-        if (operation is not null || restartRequired) return;
+        if (operation is not null || restartRequired || LocalWifiUserWindow.RestartRequired || localWifiWindow is not null) return;
         if (labBootstrap is not null)
         {
             if (labRunConsumed || seconds is not null || advertisementSeconds is not null || pairingSeconds is null) return;
@@ -140,7 +167,7 @@ public sealed class MainWindow : Window, IPairingUi
         var runOperation = operation;
         transferEnabledForRun = pairingSeconds is not null && transferExperiment.IsChecked == true;
         transferExperiment.IsEnabled = false;
-        probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = export.IsEnabled = false;
+        probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = localWifiTransfer.IsEnabled = export.IsEnabled = false;
         if (cancelAfterMs is not null) operation.CancelAfter(cancelAfterMs.Value);
         stop.IsEnabled = true;
         latest = null;
@@ -191,7 +218,7 @@ public sealed class MainWindow : Window, IPairingUi
                 state.Text = "本次无线资源释放尚未确认";
                 hint.Text = "请导出报告，关闭程序后重新打开。当前禁止启动第二次无线操作。";
             }
-            probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = !restartRequired && labBootstrap is null; stop.IsEnabled = false;
+            probe.IsEnabled = scan.IsEnabled = advertise.IsEnabled = pair.IsEnabled = startFileTransfer.IsEnabled = localWifiTransfer.IsEnabled = !restartRequired && !LocalWifiUserWindow.RestartRequired && localWifiWindow is null && labBootstrap is null; stop.IsEnabled = false;
             transferExperiment.IsEnabled = !restartRequired && labBootstrap is null;
             if (closeWhenDone) Close();
         }

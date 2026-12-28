@@ -4,7 +4,12 @@ package dev.wanwei.androidlab
 internal object LocalHotspotSafety {
     const val SETUP_MS = 15_000L
     const val ACTIVE_MS = 120_000L
+    const val USER_ACTIVE_MS = 300_000L
     const val GLOBAL_AP_ABSENCE = "unknown_not_observable_via_public_api"
+    fun userTransferModeAllowed(userPath: Boolean, debugFixture: Boolean, operatorPreauthorized: Boolean,
+        automaticPortExchange: Boolean, pathUserConfirmed: Boolean): Boolean =
+        if(userPath) !debugFixture && !operatorPreauthorized && !automaticPortExchange && pathUserConfirmed
+        else !pathUserConfirmed
 
     // Public SoftApConfiguration security values; kept Android-free for the host policy tests.
     private val supportedSecurity = setOf(1, 2, 3) // WPA2-PSK, WPA3-SAE transition, WPA3-SAE.
@@ -21,7 +26,8 @@ internal object LocalHotspotSafety {
     enum class Phase { PENDING, ACTIVE, RELEASING, FINISHED }
     enum class StartedAction { ACTIVATE, CLOSE_OWN_RESERVATION, CLOSE_STALE_RESERVATION }
 
-    class Lifecycle(val generation: Long, val startedAt: Long) {
+    class Lifecycle(val generation: Long, val startedAt: Long, val activeWindowMs: Long = ACTIVE_MS) {
+        init { require(activeWindowMs == ACTIVE_MS || activeWindowMs == USER_ACTIVE_MS) }
         val setupDeadline = startedAt + SETUP_MS
         var activeDeadline: Long? = null
             private set
@@ -47,7 +53,7 @@ internal object LocalHotspotSafety {
                 phase = Phase.RELEASING
                 return StartedAction.CLOSE_OWN_RESERVATION
             }
-            activeDeadline = now + ACTIVE_MS
+            activeDeadline = now + activeWindowMs
             phase = Phase.ACTIVE
             return StartedAction.ACTIVATE
         }

@@ -3,8 +3,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Required for native IP interface visibility and opt-in mutual-TLS synthetic P0 transfer.
-         The P0 task binds only its verified Direct interface; it makes no Internet requests. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- Native discovery, the expiring local guest link and optional personal HTTPS messaging. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
@@ -14,14 +18,27 @@
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
     <uses-feature android:name="android.hardware.wifi.aware" android:required="false" />
 
-    <application android:allowBackup="false" android:fullBackupContent="false" android:label="万维实验室"
+    <application android:allowBackup="false" android:fullBackupContent="false" android:label="万维"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_wanwei" android:theme="@style/Theme.Wanwei"
         android:supportsRtl="true" android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:label="万维实验室" android:exported="${labVisible}" />
+        <activity android:name=".RadioActivity" android:exported="false" />
+        <activity android:name=".InboxActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".NativeShareActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+        <provider android:name=".ShareCheckProvider" android:authorities="${applicationId}.sharecheck"
+            android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".HubActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
     </application>

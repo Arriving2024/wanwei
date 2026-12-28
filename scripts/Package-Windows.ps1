@@ -6,7 +6,7 @@ $dotnetPath = Join-Path $projectRoot '.tools\dotnet\dotnet.exe'
 $projectPath = Join-Path $projectRoot 'apps\windows\Wanwei.Windows.csproj'
 [xml]$projectXml = Get-Content -LiteralPath $projectPath -Raw
 $version = [string]$projectXml.Project.PropertyGroup.Version
-$packageName = "wanwei-windows-lab-$version-win-x64"
+$packageName = "wanwei-windows-$version-win-x64"
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $runRoot = Join-Path $projectRoot "artifacts\packages\$runId"
 $packageRoot = Join-Path $runRoot $packageName
@@ -37,7 +37,7 @@ $packageCache = [string]$assets.project.restore.packagesPath
 $packageRecords = @()
 $downloadPackages = @($assets.project.frameworks.PSObject.Properties | ForEach-Object { $_.Value.downloadDependencies })
 foreach ($dependency in $downloadPackages) {
-    if ($dependency.name -notmatch '^Microsoft\.(NETCore\.App\.Runtime\.win-x64|WindowsDesktop\.App\.Runtime\.win-x64|Windows\.SDK\.NET\.Ref)$') { continue }
+    if ($dependency.name -notmatch '^Microsoft\.(NETCore\.App\.Runtime\.win-x64|AspNetCore\.App\.Runtime\.win-x64|WindowsDesktop\.App\.Runtime\.win-x64|Windows\.SDK\.NET\.Ref)$') { continue }
     $dependencyVersion = ([regex]::Match([string]$dependency.version, '[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?')).Value
     $dependencyPath = Join-Path $packageCache ($dependency.name.ToLowerInvariant() + '\' + $dependencyVersion)
     if (-not (Test-Path -LiteralPath $dependencyPath)) { throw "Missing restored package: $($dependency.name) $dependencyVersion" }
@@ -57,9 +57,16 @@ foreach ($dependency in $downloadPackages) {
     }
     $packageRecords += [pscustomobject]@{ name=$dependency.name; version=$dependencyVersion; bundledNoticeFiles=$noticeFiles.Count }
 }
-foreach ($requiredPackage in @('Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64', 'Microsoft.Windows.SDK.NET.Ref')) {
+foreach ($requiredPackage in @('Microsoft.NETCore.App.Runtime.win-x64', 'Microsoft.AspNetCore.App.Runtime.win-x64', 'Microsoft.WindowsDesktop.App.Runtime.win-x64', 'Microsoft.Windows.SDK.NET.Ref')) {
     if ($requiredPackage -notin $packageRecords.name) { throw "No package provenance found for $requiredPackage" }
 }
+
+# Match the exact dependency locked for the Windows QR renderer.
+$qrVersion = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -match '^QRCoder/[0-9.]+$' }
+if ($qrVersion -ne 'QRCoder/1.8.0' -or -not (Test-Path (Join-Path $packageRoot 'QRCoder.dll'))) { throw 'Expected locked QRCoder 1.8.0 and runtime assembly.' }
+$qrDest = New-Item -ItemType Directory -Path (Join-Path $packageRoot 'licenses\QRCoder\1.8.0') -Force
+Copy-Item -LiteralPath (Join-Path $packageCache 'qrcoder\1.8.0\LICENSE.txt') -Destination $qrDest.FullName
+$packageRecords += [pscustomobject]@{ name='QRCoder'; version='1.8.0'; bundledNoticeFiles=1 }
 
 # The Windows SDK targeting package supplies its license as a URL in its nuspec.
 # Save the official response, plus the CsWinRT MIT notice for WinRT.Runtime.dll.
@@ -97,42 +104,42 @@ if (Test-Path -LiteralPath (Join-Path $projectRoot 'NOTICE')) {
 }
 
 $readme = @"
-万维计划 Windows 直连实验室 $version（便携实验版 / win-x64）
+万维 $version · Windows 便携预览版 · win-x64
 
-使用：先完整解压 ZIP，再双击 Wanwei.Windows.exe。不要只复制 EXE。
-本包包含所需 .NET 运行时，不要求另装 .NET SDK；优先支持 Windows 11 x64。
-Windows 的无线网卡、驱动和系统接口仍须支持对应功能。
+完整解压后双击 Wanwei.Windows.exe。请保留同目录下的运行时和资源，建议在 Windows 11 x64 上试用。
+本地预览版未签名。先核验来源和文件摘要，遇到安全警告请勿关闭系统防护。
 
-已实现：本机能力检查、发现、系统配对/直连、诊断，以及固定 1 MiB 合成文件实验。
-文件实验使用 TLS 1.3 双向认证、完整公钥指纹绑定、实际 P2P 地址和安全保存。
-2026-10-15 的 Windows/Android 0.3.1 固定实验已完成双向各 1 MiB 的无线收发、保存和独立哈希核验。
-该实验使用 USB 辅助控制及固定数据预授权；USB 不搬运文件字节，不代表普通收发流程已通过。
-2026-10-17 的 0.3.2 开发版已通过普通界面的 Windows → Android 单次 1 MiB 收发、自动端口交换和独立哈希核验。
-该成功轮次的双方原生清理已确认；普通反向收发、连续重复投送、物理拔线及连续互联网保留仍待验收。
-尚不支持选择用户文件；速度测试、iOS 互通、多链路聚合和投屏仍待开发或验证。
-它是实验室工具，不是已经完成的隔空投送产品；不能保证所有网卡保留原 Wi-Fi。
-若系统提示连接将断开现有 WLAN，请拒绝并结束该轮实验。
+附近收发
+  1. 在安卓万维选一个不敏感的文件发送，或点「让对方发给我」。手机建立带密码的临时 Wi-Fi。
+  2. 在电脑打开收发页。手机开启附近发现后可尝试扫描，或者手填本次网络名、密码、端口、收发码。
+  3. 核对手机上的方向和文件信息，再接受本次请求。收到后选位置保存。一次一份，支持多 GiB 文件，需确认手机暂存和另存位置的可用空间。
+  4. 结束时留意电脑网络状态。程序会尝试恢复原连接，若你已换到其他网络会优先保留它。
+临时网络可能中断当前上网和远程控制，请在设备旁操作。手机请保持前台，退出前先保存收到的文件。
+该通道是局域 HTTP，未提供应用层端到端加密。只与可信设备试传无敏感信息的文件，不要转发二维码、密码或收发码。
+对方也可按手机上给出的顺序扫码，使用浏览器收发。蓝牙只辅助发现，系统能力因机型而异。
 
-普通文件实验需线下核对完整 64 位公钥指纹，并逐次接受接收请求。
-在电脑点击“开始 1 MiB 文件互传”，本次文件模式会同时开启；连接成功后最多保留 180 秒。
-等电脑显示“已开始等待”再让手机扫描并确认自己的电脑；手机也需开启文件实验。
-电脑上实际出现的两次配对确认与建连共用 45 秒，请及时逐个处理；未看到请求时先检查本轮状态，不盲目重试。
-连接后先完成完整指纹确认，再由接收方点击接收、发送方点击发送；每次收件仍需另行同意。
-新入口、任务栏提醒和窗口显示改进通过本机检查后仍需重新做现场双端验收。
-确认原生 Direct 路径后，程序自动交换临时监听端口；端口提示不能替代身份认证或收件确认。
-开发调试入口 --usb-p0-lab 需显式固定数据预授权，仅用于已核对对端的 1 MiB 合成文件。
-USB 只交换控制信息；文件仍必须走原生无线 Direct 路径，不能改走普通局域网。
-辅助实验的预授权在报告中与人工点击区分，不代表一键发现、确认和收发已经验收。
+让对方扫码
+  在主页选择「让对方扫码」。可由电脑开临时 Wi-Fi，iPhone、iPad、安卓或另一台电脑用相机和浏览器加入。
+  必须启用无线功能。由系统决定能否建网。此项为实验入口，连接或防火墙受限时请直接结束，勿关闭防火墙。
+  5 分钟内确认，收发有进度时自动续时。停止后有未保存文件，请先另存再关闭。
+  大文件由浏览器下载管理器直接处理。另存时需要足够空间，FAT32 单文件上限不足 4 GiB。
 
-程序不安装驱动、服务或开机启动项。关闭窗口后程序退出。
-报告默认保存在 %LOCALAPPDATA%\WanweiLab\Reports，包含诊断和匿名观测信息。
-原始设备报告、受保护身份文件、私钥、实验 nonce 和个人媒体留在本地，不公开上传。
-本包未作代码签名，Windows 可能显示未知发布者；没有伪造签名或绕过安全设置。
+投屏与无线诊断
+  没有手机时，点「开始投屏」→「本机试投」。记住投屏码，打开本机观看页，输入 8 位数字查看动态测试图。不会打开 Wi-Fi 或采集桌面。
+  点「开始投屏」先试动态测试图，再选非敏感窗口，接收端扫码并输入投屏码。使用临时网内 HTTP 与 WebSocket。
+  双方确认后开始，只传画面，不传声音。投屏接收页支持停止和清屏。请勿用作敏感或私密内容展示。
+  检查链路页显示系统报告的无线状态。双频热点和 MLO 多链路分别验证。
 
-LICENSE 为项目许可；SOURCE-THIRD-PARTY-NOTICES.md 是原工程来源记录，
-其中源码相对链接应在源码仓库查看。实际随包依赖的许可位于 licenses 目录，
-DEPENDENCIES.json 记录本次运行时版本及获取的许可来源。
-内置运行时不会自动随系统 .NET 更新；后续安全更新需要重新发布本包。
+消息
+  离线示例不会发出真实消息。连接个人 Beeper Desktop 时仅访问本机回环接口，令牌只用于本次会话。
+  真实发送前请核对目标和内容。接口受理后仍需在原平台确认送达。未启用云端代管。
+
+直连实验室
+  从主页或用 --lab 打开。原有的 Wi-Fi Direct 与临时网络认证实验限于固定 1 MiB 合成文件。
+  若要求不断网，出现断开 WLAN 的系统提示时请拒绝。当前未验证原生 AirDrop、Wi-Fi 7 聚合和真实手机投屏。
+
+LICENSE 为项目许可。SOURCE-THIRD-PARTY-NOTICES.md 记录来源。随包依赖许可在 licenses 目录，
+依赖清单见 DEPENDENCIES.json，逐文件校验值见 FILES-SHA256.json。
 "@
 [IO.File]::WriteAllText((Join-Path $packageRoot '使用说明.txt'), $readme, [Text.UTF8Encoding]::new($true))
 $runtimeConfig = Get-Content -LiteralPath (Join-Path $packageRoot 'Wanwei.Windows.runtimeconfig.json') -Raw | ConvertFrom-Json

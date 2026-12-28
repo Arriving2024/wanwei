@@ -105,6 +105,10 @@ internal sealed class LocalWifiClient : IDisposable, IAsyncDisposable
         finally { operationGate.Release(); }
     }
 
+    // The same native adapter / DHCP gateway verification is used by both the
+    // debug fixture and the ordinary visible user flow. It grants no file consent.
+    internal Task<P0Path> CreateTransferPathAsync(CancellationToken cancellationToken = default) => CreateFixturePathAsync(cancellationToken);
+
     internal async Task<P0Path> CreateFixturePathAsync(CancellationToken cancellationToken = default)
     {
         // Association can precede DHCP. Poll only this owned adapter for five
@@ -229,11 +233,21 @@ internal sealed class LocalWifiClient : IDisposable, IAsyncDisposable
                     return Restoration = new("no_connection_request_issued", false, true,
                         baselineCaptured ? baselineConnected : null, null, null, null, null, elapsed.ElapsedMilliseconds);
 
-                if (baselineConnected)
+                // The user or WLAN AutoConfig may have moved to a third network.
+                // Only replace a connection that still belongs to our temporary request.
+                var stateBeforeRestore = LocalWifiNative.State(handle, interfaceId);
+                if (stateBeforeRestore == 1)
                 {
-                    if (OriginalMatches(LocalWifiNative.Current(handle, interfaceId)))
+                    var active = LocalWifiNative.Current(handle, interfaceId);
+                    if (baselineConnected && OriginalMatches(active))
                         return Restoration = new("original_connection_already_restored", true, true, true,
                             true, true, null, null, elapsed.ElapsedMilliseconds);
+                    if (!LocalWifiClientPolicy.IsOwnedTemporaryConnection(active, requestedSsid))
+                        return Restoration = new(active is { State: 1 } ? "different_connection_preserved" : "connection_uncertain",
+                            false, false, baselineConnected, null, null, null, null, elapsed.ElapsedMilliseconds);
+                }
+                if (baselineConnected)
+                {
                     // A profile-name connection uses an existing profile. Never create,
                     // replace, export, save, delete, or read the original key material.
                     LocalWifiNative.Connect(handle, interfaceId, mode: 0, originalProfile!);
@@ -361,6 +375,9 @@ internal sealed class LocalWifiClientException : Exception
 // All policy methods can be tested on the host without invoking any WLAN API.
 internal static class LocalWifiClientPolicy
 {
+    internal static bool IsOwnedTemporaryConnection(LocalWifiNative.Connection? current, ReadOnlySpan<byte> target) =>
+        current is { State: 1, Mode: 1 } && SsidEquals(current.Value.Ssid, target);
+
     internal const string ProfileNamespace = "http://www.microsoft.com/networking/WLAN/profile/v1";
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -536,6 +553,25 @@ internal static class LocalWifiNative
         Marshal.SizeOf<ConnectionParameters>() == (IntPtr.Size == 8 ? 40 : 24) &&
         Marshal.OffsetOf<ConnectionParameters>(nameof(ConnectionParameters.Profile)).ToInt32() == IntPtr.Size &&
         Marshal.OffsetOf<ConnectionParameters>(nameof(ConnectionParameters.BssType)).ToInt32() == (IntPtr.Size == 8 ? 32 : 16);
+
+    internal static bool? RadioOn(ClientHandle handle, Guid id)
+    {
+        // WLAN_RADIO_STATE starts with a count, then 12-byte WLAN_PHY_RADIO_STATE entries.
+        IntPtr data=IntPtr.Zero;
+        try {
+            if(WlanQueryInterface(handle,ref id,4,IntPtr.Zero,out var size,out data,out _)!=0 ||
+                data==IntPtr.Zero || size<16)return null;
+            int count=Marshal.ReadInt32(data);
+            if(count is <1 or >64 || size<4+count*12)return null;
+            bool unknown=false;
+            for(int i=0;i<count;i++) {
+                int software=Marshal.ReadInt32(data,8+i*12),hardware=Marshal.ReadInt32(data,12+i*12);
+                if(software==1&&hardware==1)return true;
+                if(software!=2&&hardware!=2)unknown=true;
+            }
+            return unknown?null:false;
+        }finally { if(data!=IntPtr.Zero)WlanFreeMemory(data); }
+    }
 
     internal static IReadOnlyList<InterfaceInfo> Interfaces(ClientHandle handle)
     {

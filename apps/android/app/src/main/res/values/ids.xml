@@ -28,4 +28,16 @@
     <item name="local_hotspot_state" type="id" />
     <item name="local_hotspot_start" type="id" />
     <item name="local_hotspot_stop" type="id" />
+    <item name="local_wifi_user_start" type="id" />
+    <item name="local_wifi_user_join_code" type="id" />
+    <item name="local_wifi_user_confirm_code" type="id" />
+    <item name="local_wifi_user_confirm" type="id" />
+    <item name="local_wifi_user_start_receive" type="id" />
+    <item name="local_wifi_user_start_send" type="id" />
+    <item name="local_wifi_user_port" type="id" />
+    <item name="local_wifi_user_accept" type="id" />
+    <item name="local_wifi_user_reject" type="id" />
+    <item name="local_wifi_user_cancel" type="id" />
+    <item name="local_wifi_user_stop" type="id" />
+    <item name="local_wifi_user_state" type="id" />
 </resources>

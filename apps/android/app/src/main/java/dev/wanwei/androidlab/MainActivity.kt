@@ -89,6 +89,18 @@ class MainActivity : Activity() {
     private lateinit var localHotspotButton: Button
     private lateinit var stopLocalHotspotButton: Button
     private lateinit var localHotspotText: TextView
+    private lateinit var userWifiStart: Button
+    private lateinit var userWifiJoin: TextView
+    private lateinit var userWifiConfirmation: EditText
+    private lateinit var userWifiConfirm: Button
+    private lateinit var userWifiReceive: Button
+    private lateinit var userWifiSend: Button
+    private lateinit var userWifiPort: TextView
+    private lateinit var userWifiAccept: Button
+    private lateinit var userWifiReject: Button
+    private lateinit var userWifiCancel: Button
+    private lateinit var userWifiStop: Button
+    private lateinit var userWifiState: TextView
     private lateinit var fileExperimentCheckBox: CheckBox
     private lateinit var localPinText: TextView
     private lateinit var transferStateText: TextView
@@ -238,6 +250,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         started = false
+        if(::userWifiConfirmation.isInitialized) userWifiConfirmation.setText("")
+        if(::userWifiJoin.isInitialized) userWifiJoin.text = "本次页面已离开，连接码已清除"
         intent?.removeExtra("wanwei_lab_nonce")
         handler.removeCallbacks(gateRefresh)
         handler.removeCallbacks(labPump)
@@ -682,7 +696,7 @@ class MainActivity : Activity() {
     }
 
     private fun makeReport(kind: String): String = JSONObject()
-        .put("schema", "wanwei.android.p0.v1").put("appVersion", "0.3.2")
+        .put("schema", "wanwei.android.p0.v1").put("appVersion", BuildConfig.VERSION_NAME)
         .put("kind", kind).put("generatedAtUtc", Instant.now().toString())
         .put("runId", runId).put("runStartedAtUtc", startedAt).put("capabilityProbe", probe)
         .put("scan", currentScan ?: JSONObject.NULL)
@@ -787,6 +801,7 @@ class MainActivity : Activity() {
         addText(content, "WANWEI  /  ANDROID LAB", 12f, accent, true)
         addText(content, "万维 · 直连实验室", 28f, Color.WHITE, true, 10)
         addText(content, "先验证这台手机能做什么。", 15f, muted, false, 8)
+        buildLocalWifiUserUi()
         val capabilities = card("01  本机能力")
         capabilityText = addText(capabilities, "正在检查……", 15f, Color.WHITE, false, 12)
         probeButton = button(capabilities, "重新检查能力") { probeCapabilities() }
@@ -850,7 +865,7 @@ class MainActivity : Activity() {
         reportText = addText(evidence, "准备本机报告……", 13f, muted, false, 12)
         exportButton = button(evidence, "导出 JSON 报告") { exportReport() }
         exportButton.id = R.id.export_report
-        addText(evidence, "当前版本：0.3.2。只传合成的 1 MiB 测试文件。首次仍需核对完整公钥；默认角色下可自动交换端口，每次收文件仍需明确接受。新增独立直连检测尚未真机验收，不能替代文件互传结果。", 13f, Color.rgb(242, 205, 142), false, 14)
+        addText(evidence, "万维 " + BuildConfig.VERSION_NAME + " 实验室只传合成的 1 MiB 测试文件。首次需核对完整公钥，默认角色下可自动交换端口，每次收文件仍需明确接受。个人文件请使用首页的附近收发。", 13f, Color.rgb(242, 205, 142), false, 14)
         button(content, "系统定位设置") { openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS) }
         button(content, "应用权限设置") {
             try {
@@ -858,6 +873,107 @@ class MainActivity : Activity() {
             } catch (_: Exception) { stateText.text = "请在系统设置中打开万维实验室的权限页面。" }
         }
         updateButtons()
+    }
+
+    private fun buildLocalWifiUserUi() {
+        val card = card("临时 Wi-Fi · 测试文件互传")
+        addText(card,"先创建连接，把连接码填到电脑；再把电脑回传码填到这里核对身份。首次暂需双向填码与手动端口，后续会加入扫码。只收发 1 MiB 测试文件，不读取个人文件；可能暂时断开原 Wi-Fi，不保证 Wi-Fi 7 或 MLO。",14f,muted,false,10)
+        userWifiState = addText(card,"尚未创建。本次连接最多 300 秒，离开页面会结束。",14f,Color.WHITE,false,10).apply { id = R.id.local_wifi_user_state }
+        userWifiStart = button(card,"创建临时传输连接",true) { requestLocalWifiUser() }.apply { id = R.id.local_wifi_user_start }
+        addText(card,"本机连接码（含临时密码，请只交给本次配对的电脑）",12f,muted,false,8)
+        userWifiJoin = addText(card,"尚未生成",10f,Color.WHITE,false,6).apply {
+            id = R.id.local_wifi_user_join_code; setTextIsSelectable(true); maxLines = 4
+            isSaveEnabled = false; freezesText = false
+        }
+        userWifiConfirmation = EditText(this).apply {
+            id = R.id.local_wifi_user_confirm_code; hint = "填入电脑的回传码"; textSize = 12f
+            setTextColor(Color.WHITE); setHintTextColor(muted); isSingleLine = true
+            isSaveEnabled = false; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(LohsUserCodes.MAX_CODE))
+            card.addView(this,LinearLayout.LayoutParams(-1,-2))
+        }
+        userWifiConfirm = button(card,"核对并确认电脑") {
+            val code = userWifiConfirmation.text.toString().trim()
+            try {
+                val confirmation = localHotspot.inspectUserConfirmation(code)
+                AlertDialog.Builder(this).setTitle("核对本次电脑身份")
+                    .setMessage("请与电脑显示的完整身份指纹逐字核对。一致才确认本次配对：\n\n${confirmation.windowsPin}\n\n确认身份不会自动接受文件。")
+                    .setPositiveButton("确认本次配对") { _, _ ->
+                        try { localHotspot.confirmUser(code); userWifiConfirmation.setText(""); updateButtons() }
+                        catch (_: Exception) { userWifiState.text = "本次回传码已失效或连接不匹配，请结束后重新创建。" }
+                    }.setNegativeButton("取消",null).show()
+            } catch (_: Exception) { userWifiState.text = "回传码无效、已过期或不属于本次连接，请核对后重试。" }
+        }.apply { id = R.id.local_wifi_user_confirm }
+        userWifiReceive = button(card,"等待接收测试文件",true) { localHotspot.startUserTransfer(true); updateButtons() }.apply { id = R.id.local_wifi_user_start_receive }
+        userWifiSend = button(card,"准备发送测试文件") { localHotspot.startUserTransfer(false); updateButtons() }.apply { id = R.id.local_wifi_user_start_send }
+        userWifiPort = addText(card,"本次端口：尚未准备",14f,Color.WHITE,false,8).apply {
+            id = R.id.local_wifi_user_port; setTextIsSelectable(true); isSaveEnabled = false
+        }
+        addText(card,"点击发送或接收后，把这里的端口填入电脑，再在电脑开始相反方向的操作。",12f,muted,false,6)
+        userWifiAccept = button(card,"接受本次文件",true) { localHotspot.acceptUserOffer(); updateButtons() }.apply { id = R.id.local_wifi_user_accept }
+        userWifiReject = button(card,"拒绝本次文件") { localHotspot.rejectUserOffer(); updateButtons() }.apply { id = R.id.local_wifi_user_reject }
+        userWifiCancel = button(card,"取消本次传输") { localHotspot.cancelUserTransfer(); updateButtons() }.apply { id = R.id.local_wifi_user_cancel }
+        userWifiStop = button(card,"结束临时连接") { userWifiConfirmation.setText(""); localHotspot.cancel("user_cancelled"); updateButtons() }.apply { id = R.id.local_wifi_user_stop }
+    }
+
+    private fun updateLocalWifiUserUi(idle: Boolean) {
+        val status = localHotspot.userStatus()
+        val active = status?.optBoolean("active") == true
+        val configured = status?.optBoolean("configured") == true
+        val taskBusy = status?.optBoolean("taskBusy") == true
+        val locked = status?.optBoolean("retryLocked") == true
+        val pending = status?.optBoolean("offerPending") == true
+        userWifiStart.isEnabled = idle && fileTasksSettled() && Build.VERSION.SDK_INT >= 36 && usbLabNonce == null
+        userWifiJoin.text = localHotspot.userJoinCode() ?: "尚未生成或本次连接已结束"
+        userWifiConfirmation.isEnabled = active && !configured
+        userWifiConfirm.isEnabled = active && !configured
+        userWifiReceive.isEnabled = active && configured && !taskBusy && !locked && status!!.optInt("taskCount") < 8
+        userWifiSend.isEnabled = userWifiReceive.isEnabled
+        userWifiAccept.isEnabled = active && taskBusy && pending
+        userWifiReject.isEnabled = userWifiAccept.isEnabled
+        userWifiCancel.isEnabled = taskBusy
+        userWifiStop.isEnabled = localHotspot.busy && status != null
+        val port = status?.optInt("port",0) ?: 0
+        userWifiPort.text = if(port in 1..65535) "本次端口：$port" else "本次端口：尚未准备"
+        if(status != null) {
+            val remaining = status.optLong("remainingSeconds")
+            val state = when(status.optString("state")) {
+                "awaiting_computer_confirmation" -> "请将连接码交给电脑，再填回传码核对。"
+                "paired" -> "已确认电脑。现在可以选择发送或接收测试文件。"
+                "starting" -> "正在准备本次传输。"
+                "listening" -> "已准备，请在电脑填入下方端口并开始相反方向操作。"
+                "offer_pending" -> "电脑请求发送 1 MiB 测试文件，请接受或拒绝。"
+                "waiting_accept" -> "等待电脑明确接受本次测试文件。"
+                "sending" -> "正在发送测试文件。"
+                "receiving" -> "正在接收并校验测试文件。"
+                "finished" -> when(status.optString("lastOutcome")) {
+                    "saved_locally" -> "本机已保存测试文件，校验通过。"
+                    "peer_saved_confirmed" -> "电脑已确认保存，校验通过。"
+                    "rejected" -> "本次文件已拒绝。"
+                    else -> "本次传输结束：${status.optString("lastErrorCode","结果请查看记录")}。"
+                }
+                "stopped" -> "临时连接已结束。"
+                else -> "正在创建本次临时连接。"
+            }
+            userWifiState.text = "$state${if(active) "\n本次连接剩余 $remaining 秒；不会因操作延长。" else ""}"
+        }
+        if(!active && status?.optBoolean("stopped") == true) userWifiConfirmation.setText("")
+    }
+
+    private fun requestLocalWifiUser() {
+        if(!groupProbeCanStart()) return
+        if(Build.VERSION.SDK_INT < 36) { userWifiState.text = "此项需要 Android 16 或以上。"; return }
+        if(!hasDiscoveryPermission()) {
+            userWifiState.text = "请先授予附近设备权限，再点击创建。"
+            requestPermissions(discoveryPermissionRequest(),LOCAL_HOTSPOT_PERMISSION_REQUEST)
+            return
+        }
+        AlertDialog.Builder(this).setTitle("创建临时传输连接？")
+            .setMessage("本次最多 300 秒，可能暂时断开原 Wi-Fi。只发送或接收合成的 1 MiB 测试文件，收件仍需单独接受；不共享手机互联网。连接码含临时密码，请只交给配对电脑。离开本页会停止传输并结束本次连接。")
+            .setPositiveButton("创建本次连接") { _, _ -> if(groupProbeCanStart() && hasDiscoveryPermission()) {
+                localHotspot.startUser(); updateButtons()
+            } }.setNegativeButton("取消",null).show()
     }
 
     private fun openSettings(action: String) {
@@ -904,6 +1020,7 @@ class MainActivity : Activity() {
             localHotspotButton.isEnabled = idle && fileTasksSettled() && Build.VERSION.SDK_INT >= 36 && usbLabNonce == null
             stopLocalHotspotButton.isEnabled = localHotspot.busy
         }
+        if(::userWifiStart.isInitialized) updateLocalWifiUserUi(idle)
         if (::receiveTestButton.isInitialized) {
             val transferring = ::transfer.isInitialized && transfer.busy
             val path = pairing.verifiedTransferPath()
@@ -1069,7 +1186,7 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 val prepared = P0Identity()
-                val report = JSONObject().put("schema", "wanwei-public-identity/0.1").put("appVersion", "0.3.2")
+                val report = JSONObject().put("schema", "wanwei-public-identity/0.1").put("appVersion", BuildConfig.VERSION_NAME)
                     .put("identity", prepared.fingerprint).put("identityEncoding", "sha256_der_subject_public_key_info_lowercase_hex")
                     .put("keyStore", "AndroidKeyStore_non_exportable_private_key")
                     .put("certificateDerBase64", android.util.Base64.encodeToString(prepared.certificate.encoded, android.util.Base64.NO_WRAP))

@@ -80,6 +80,9 @@ internal static class P0SelfTests
         TransferLoopbackAsync(check, installed, peer, false, true).GetAwaiter().GetResult();
         TransferLoopbackAsync(check, installed, peer, false, rendezvous: true).GetAwaiter().GetResult();
         TransferLoopbackAsync(check, installed, peer, true, rendezvous: true).GetAwaiter().GetResult();
+        if (int.TryParse(Environment.GetEnvironmentVariable("WANWEI_REFUSAL_STRESS"), out int extra))
+            for (int i=0; i<Math.Clamp(extra, 0, 100); i++)
+                TransferLoopbackAsync(check, installed, peer, true, rendezvous: i % 2 == 0).GetAwaiter().GetResult();
         RendezvousNegativeAsync(check, installed, peer).GetAwaiter().GetResult();
         DataBeforeAcceptAsync(check, installed, peer).GetAwaiter().GetResult();
         EarlyCompleteAsync(check, installed, peer).GetAwaiter().GetResult();
@@ -263,7 +266,11 @@ internal static class P0SelfTests
             await Task.WhenAll(receiving, sending);
             if (decline)
             {
-                check("P0 explicit receive refusal prevents file data on TLS loopback", rx is { State: "rejected", Bytes: 0, LocalSaved: false, ReceiverUserAccepted: false } && tx is { State: "rejected", Bytes: 0, PeerSaveConfirmed: false });
+                check($"P0 explicit receive refusal prevents file data on TLS loopback (auto={rendezvous}, rx={rx?.State}/{rx?.ErrorCode}/{rx?.Bytes}, tx={tx?.State}/{tx?.ErrorCode}/{tx?.Bytes})",
+                    rx is { State: "rejected", Bytes: 0, LocalSaved: false, ReceiverUserAccepted: false } &&
+                    tx is { State: "rejected", Bytes: 0, PeerSaveConfirmed: false });
+                check("No refused payload or partial file in receiver storage", !Directory.EnumerateFiles(folder,"*",SearchOption.AllDirectories)
+                    .Any(file => !file.EndsWith(".json",StringComparison.OrdinalIgnoreCase)));
             }
             else
             {

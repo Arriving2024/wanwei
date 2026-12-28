@@ -5,12 +5,28 @@ namespace Wanwei;
 
 internal static class Program
 {
+    internal static string Version => typeof(Program).Assembly.GetName().Version!.ToString(3);
     [STAThread]
     public static int Main(string[] args)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         try
         {
+            if (args is ["--guest-loopback-test",var a,var b] && int.TryParse(a,out int fetch) && int.TryParse(b,out int send)) {
+                HubSelfTests.VerifyPeerAsync(fetch,send).GetAwaiter().GetResult(); return 0;
+            }
+            if (args is ["--cast-visual-check"]) { CastVisualCheck.Run().GetAwaiter().GetResult();return 0; }
+            if (args is ["--cast-ui-check"]) return CastChecks.RehearsalUi();
+            if (args is ["--cast-check"]) { CastChecks.TestAsync().GetAwaiter().GetResult(); return 0; }
+            if (args is ["--cast-gpu-check"]) { Console.WriteLine(CastSource.HardwareCheck()?"Graphics Capture and D3D11 pool ready":"Capture unavailable"); return 0; }
+            if (args is ["--wifi-links"]) { Console.WriteLine(RadioQuality.Read()); return 0; }
+            if (args is ["--guest-large-check" or "--guest-emulator-check",var f,var u] && int.TryParse(f,out int down) && int.TryParse(u,out int up)) {
+                LargeFileChecks.Run(down,up,args[0]=="--guest-emulator-check").GetAwaiter().GetResult();return 0;
+            }
+            if (args is ["--guest-browser-check"]) {
+                GuestChecks.BrowserAsync().GetAwaiter().GetResult(); return 0;
+            }
+            if (args is ["--guest-radio-check"])return GuestChecks.CheckRadioAsync().GetAwaiter().GetResult();
             var options = Options.Parse(args);
             if (options.Mode == "self-test") return SelfTests.Run();
             if (options.Mode is "local-wifi-lab" or "local-wifi-fixture-lab")
@@ -36,6 +52,22 @@ internal static class Program
                 return report.OperationOutcome == "failed" ? 2 : 0;
             }
             var app = new Application();
+            if (options.Mode == "gui") { app.Run(new HubWindow(options.Directory)); return 0; }
+            if (options.Mode == "hub-preview") {
+                var dir=options.PreviewPath!;
+                Directory.CreateDirectory(dir);
+                HubUi.Render(new HubWindow(options.Directory),Path.Combine(dir,"windows.png"));
+                HubUi.Render(new PocketWindow(),Path.Combine(dir,"windows-transfer.png"));
+                HubUi.Render(new CastWindow(),Path.Combine(dir,"windows-cast.png"));
+                HubUi.Render(new RadioWindow(),Path.Combine(dir,"windows-radio.png"));
+                HubUi.Render(new InboxWindow(),Path.Combine(dir,"windows-messages.png"));
+                var guest=new GuestWindow();
+                HubUi.Render(guest,Path.Combine(dir,"windows-host.png"));
+                guest.ShowCodes("DIRECT-WW-Wanwei-AABBCCDD","0123456789ABCDEF0123","http://192.0.2.1:52100/","01234567",null);
+                HubUi.Render(guest,Path.Combine(dir,"windows-host-sample.png"));
+                return 0;
+            }
+            if (options.Mode == "local-wifi-user") { app.Run(new LocalWifiUserWindow(options.Directory)); return 0; }
             P0UsbLabBootstrap? lab = options.LabBootstrapPath is null ? null : P0UsbLabBootstrap.Load(options.LabBootstrapPath);
             lab?.ConsumeAuthorization(options.Directory);
             var window = new MainWindow(options.Directory, lab);
@@ -68,7 +100,7 @@ internal static class Program
             return 0;
         }
         catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 64; }
-        catch (Exception ex) { Console.Error.WriteLine(args.Contains("--self-test") ? ex.Message : DirectDiscovery.ErrorCode(ex)); return 1; }
+        catch (Exception ex) { Console.Error.WriteLine(args.Contains("--cast-visual-check") || args.Contains("--cast-check") || args.Contains("--cast-gpu-check") || args.Contains("--self-test") || args.Contains("--guest-loopback-test") ? ex.Message : DirectDiscovery.ErrorCode(ex)); return 1; }
     }
 }
 
@@ -85,10 +117,16 @@ internal sealed record Options(string Mode, int Seconds, string Directory, strin
             string Value() => ++i < args.Length ? args[i] : throw new ArgumentException("缺少参数值。");
             switch (args[i])
             {
+                case "--hub-preview":
+                    if(modeSet) throw new ArgumentException("只允许一个运行模式。");
+                    mode="hub-preview"; modeSet=true; preview=Path.GetFullPath(Value());break;
+                case "--lab":
+                    if(modeSet) throw new ArgumentException("只允许一个运行模式。");
+                    mode="lab"; modeSet=true;break;
                 case "--usb-p0-lab":
                     if (modeSet) throw new ArgumentException("只允许一个运行模式。");
                     mode = "usb-p0-lab"; modeSet = true; labBootstrap = Path.GetFullPath(Value()); break;
-                case "--local-wifi-fixture-lab": case "--local-wifi-lab": case "--probe": case "--discover": case "--advertise": case "--self-test": case "--render-preview": case "--ui-smoke": case "--ui-advertise-smoke": case "--ui-pairing-smoke": case "--ui-pairing-prompt-smoke":
+                case "--local-wifi-user": case "--local-wifi-fixture-lab": case "--local-wifi-lab": case "--probe": case "--discover": case "--advertise": case "--self-test": case "--render-preview": case "--ui-smoke": case "--ui-advertise-smoke": case "--ui-pairing-smoke": case "--ui-pairing-prompt-smoke":
                     if (modeSet) throw new ArgumentException("只允许一个运行模式。");
                     mode = args[i][2..]; modeSet = true;
                     if (mode is "render-preview" or "ui-smoke" or "ui-advertise-smoke" or "ui-pairing-smoke" or "ui-pairing-prompt-smoke") preview = Value();
@@ -110,6 +148,8 @@ internal sealed record Options(string Mode, int Seconds, string Directory, strin
             throw new ArgumentException("本地 Wi-Fi 实验仅允许 1–15 秒观察，不接受界面实验取消参数。");
         if (mode == "local-wifi-fixture-lab" && (secondsSet || cancel is not null))
             throw new ArgumentException("本地 Wi-Fi 文件实验使用固定期限，不接受时长或界面实验取消参数。");
+        if (mode == "local-wifi-user" && (secondsSet || cancel is not null))
+            throw new ArgumentException("临时直连互传使用手机连接码的原始期限，不接受时长或自动操作参数。");
         return new(mode, seconds, directory, preview, cancel, labBootstrap);
     }
 }

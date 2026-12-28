@@ -30,11 +30,24 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
+                SystemShareSection()
                 Section {
-                    Text("先确认这台设备开放了哪些能力")
-                        .font(.headline)
-                    Text("本版只做本机检查。直连、文件传输和原有 Wi-Fi 保持情况，需要后续分别实测。")
-                        .foregroundStyle(.secondary)
+                    Text("1   在安卓万维选择发送或接收。在 Windows 万维可用「让对方扫码」。")
+                    Text("2   用相机扫第一个码加入临时 Wi-Fi，再扫第二个码打开收发网页。")
+                    Text("3   在浏览器填入 8 位收发码。核对两边文件名，在建网的设备上确认。")
+                    Text("4   大文件打开浏览器下载管理器。请在下载完成后核对文件名和大小，再退出临时 Wi-Fi。")
+                } header: {
+                    Text("从安卓或电脑收发")
+                } footer: {
+                    Text("此方式可以不安装苹果端。临时网络可能中断原 Wi-Fi，网页使用本地 HTTP，请只交换非敏感文件。")
+                }
+                Section {
+                    Text("电脑选择「开始投屏」，先选测试图，随后依次扫网络和观看页二维码。用浏览器输入投屏码，在电脑上确认。")
+                    Text("只传画面，点「结束观看」停止。锁屏或切到后台会中断。")
+                } header: {
+                    Text("在浏览器看 Windows 画面")
+                } footer: {
+                    Text("实验功能，须在可信设备间使用。当前没有应用层端到端加密。苹果真机表现需要单独验证。")
                 }
 
                 if let report {
@@ -49,12 +62,12 @@ struct ContentView: View {
                         row("发布服务登记", optionalText(report.publishableServiceVisible))
                         row("订阅服务登记", optionalText(report.subscribableServiceVisible))
                         row("签名授权", "待 Mac 核验")
-                        row("配对授权", "本版未请求")
+                        row("配对授权", "本机检查未请求")
                     }
-                    Section("验证进度") {
+                    Section("Wi-Fi Aware 验证进度") {
                         row("实际直连", "尚未测试")
                         row("原有 Wi-Fi 保持", "尚未测试")
-                        row("文件传输", "尚未实现")
+                        row("应用直传", "尚未实现")
                     }
                     Section {
                         NavigationLink("系统配对准备 · 不传文件") { PairingPreparationView() }
@@ -77,7 +90,7 @@ struct ContentView: View {
                     ProgressView("读取本机能力…")
                 }
             }
-            .navigationTitle("万维实验室")
+            .navigationTitle("万维")
             .task { if report == nil { refresh() } }
             .fileExporter(
                 isPresented: $exporting,

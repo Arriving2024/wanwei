@@ -34,14 +34,15 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
         private set
     val retryLocked: Boolean get() = localRetryLocked || DirectPairingSession.radioGate.locked()
 
-    private class Run(val lifecycle: LocalHotspotSafety.Lifecycle, val baseline: Set<LocalHotspotFixturePolicy.Endpoint>?) {
+    private class Run(val lifecycle: LocalHotspotSafety.Lifecycle, val baseline: Set<LocalHotspotFixturePolicy.Endpoint>?, val userMode: Boolean = false) {
         val id = UUID.randomUUID().toString()
         val events = JSONArray()
         val record = JSONObject().put("id", id).put("sessionId", id)
             .put("kind", "local_only_hotspot_single_5ghz_public_api")
             .put("state", "preparing").put("startedAtUtc", Instant.now().toString())
             .put("requestedBand", "5GHz").put("requestedChannel", "system_auto_select")
-            .put("setupTimeoutMs", LocalHotspotSafety.SETUP_MS).put("activeTimeoutMs", LocalHotspotSafety.ACTIVE_MS)
+            .put("setupTimeoutMs", LocalHotspotSafety.SETUP_MS).put("activeTimeoutMs", lifecycle.activeWindowMs)
+            .put("runMode", if(userMode) "user_visible_two_way_codes" else "debug_fixture")
             .put("requestIssued", false).put("requestCallbackPending", false)
             .put("localHotspotStartedCallbackObserved", false).put("validatedActiveReservationObserved", false)
             .put("actualFrequencyMhz", JSONObject.NULL).put("actualWifiStandard", JSONObject.NULL)
@@ -69,6 +70,7 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
         var activeTimer: Runnable? = null
         var sampleTick: Runnable? = null
         var fixture: LocalHotspotFixtureLab? = null
+        var user: LocalHotspotUserController? = null
         var fixtureSettled = false
         var fixtureClosing = false
     }
@@ -82,6 +84,11 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
                 run.record.put("fixedFileFixture", fixture).put("fileTransferStarted", fixture.optInt("taskCount") > 0)
                     .put("socketOpened", fixture.optJSONObject("transfer")?.has("listenerPort") == true)
             }
+            run.user?.let {
+                val status = it.status()
+                run.record.put("userFlow", status).put("fileTransferStarted", status.optInt("taskCount") > 0)
+                    .put("socketOpened", status.optInt("port",0) in 1..65535)
+            }
             return run.record
         }
         return null
@@ -91,7 +98,7 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
     fun debugCredentials(): JSONObject? {
         checkMainThread()
         val run = current ?: return null
-        if (!BuildConfig.DEBUG || (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
+        if (run.userMode || !BuildConfig.DEBUG || (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
             !busy || run.finished || run.lifecycle.phase != LocalHotspotSafety.Phase.ACTIVE ||
             run.reservation == null || run.lifecycle.activeExpired(now())) return null
         val ssid = run.ssid ?: return null
@@ -106,20 +113,42 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
         checkMainThread()
         if (!BuildConfig.DEBUG || (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0)
             return JSONObject().put("errorCode", "DEBUG_REQUIRED")
+        if(current?.userMode == true) return JSONObject().put("errorCode", "USER_SESSION_DEBUG_COMMANDS_REJECTED")
         return current?.fixture?.call(request) ?: JSONObject().put("errorCode", "NO_FIXTURE_LEASE")
     }
 
-    fun start() {
+    fun userJoinCode(): String? { checkMainThread(); return current?.user?.joinCode() }
+    fun userStatus(): JSONObject? {
+        checkMainThread()
+        val run = current ?: return null
+        return run.user?.status()?.put("remainingSeconds", maxOf(0, ((run.lifecycle.activeDeadline ?: now()) - now() + 999) / 1000))
+            ?.put("active",busy && !run.finished && run.lifecycle.phase == LocalHotspotSafety.Phase.ACTIVE && !run.lifecycle.activeExpired(now()))
+    }
+    fun inspectUserConfirmation(code: String): LohsUserCodes.Confirmation { checkMainThread(); return current?.user?.inspect(code) ?: throw LohsUserCodes.InvalidCode() }
+    fun confirmUser(code: String) { checkMainThread(); current?.user?.confirm(code) ?: throw LohsUserCodes.InvalidCode() }
+    fun startUserTransfer(receiver: Boolean) { checkMainThread(); current?.user?.start(receiver) }
+    fun acceptUserOffer() { checkMainThread(); current?.user?.acceptOffer(true) }
+    fun rejectUserOffer() { checkMainThread(); current?.user?.acceptOffer(false) }
+    fun cancelUserTransfer() { checkMainThread(); current?.user?.cancelTask() }
+    fun start() = startMode(false)
+    fun startUser() = startMode(true)
+    private fun startMode(userMode: Boolean) {
         checkMainThread()
         if (busy || retryLocked || !DirectPairingSession.radioGate.acquire(ownerId)) return
         generation++
-        val run = Run(LocalHotspotSafety.Lifecycle(generation, now()), LocalHotspotFixtureLab.snapshotEndpoints())
-        run.fixture = LocalHotspotFixtureLab(app, run.id, run.baseline,
-            activeLease = { fixtureLeaseId == run.id && now() < fixtureLeaseDeadline },
-            changed = { if (isCurrent(run)) { run.record.put("fixedFileFixture", run.fixture?.status()); notifyChange(run, "固定文件实验状态已更新；USB 仅交换参数，文件数据使用本次 Wi-Fi 连接。") } })
+        val run = Run(LocalHotspotSafety.Lifecycle(generation, now(), if(userMode) LocalHotspotSafety.USER_ACTIVE_MS else LocalHotspotSafety.ACTIVE_MS), LocalHotspotFixtureLab.snapshotEndpoints(), userMode)
         current = run
         busy = true
         try {
+            if (userMode) {
+                run.user = LocalHotspotUserController(app, run.id, run.baseline,
+                    activeLease = { fixtureLeaseId == run.id && now() < fixtureLeaseDeadline },
+                    changed = { if (isCurrent(run)) notifyChange(run,"临时传输状态已更新。") })
+            } else {
+                run.fixture = LocalHotspotFixtureLab(app, run.id, run.baseline,
+                    activeLease = { fixtureLeaseId == run.id && now() < fixtureLeaseDeadline },
+                    changed = { if (isCurrent(run)) { run.record.put("fixedFileFixture", run.fixture?.status()); notifyChange(run, "固定文件实验状态已更新；USB 仅交换参数，文件数据使用本次 Wi-Fi 连接。") } })
+            }
             run.observer = WifiObservation(app, handler).also { it.start() }
             if (Build.VERSION.SDK_INT < 36) { finish(run, "not_started_requires_api_36"); return }
             val wifi = manager ?: kotlin.run { finish(run, "not_started_wifi_service_unavailable"); return }
@@ -250,12 +279,20 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
         run.securityType = securityType
         fixtureLeaseDeadline = run.lifecycle.activeDeadline!!
         fixtureLeaseId = run.id
+        if(run.userMode) {
+            try { run.user!!.activate(ssid!!, passphrase, securityType, Instant.ofEpochMilli(System.currentTimeMillis()).plusMillis(run.lifecycle.activeWindowMs)) }
+            catch(error: Exception) {
+                event(run,"user_activation_rejected").put("errorType",error.javaClass.simpleName)
+                closeOwned(run, received,"user_activation_rejected_own_request_released")
+                return
+            }
+        }
         run.record.put("state", "active").put("validatedActiveReservationObserved", true)
-            .put("activeStartedAtUtc", Instant.now().toString()).put("activeWindowMs", LocalHotspotSafety.ACTIVE_MS)
+            .put("activeStartedAtUtc", Instant.now().toString()).put("activeWindowMs", run.lifecycle.activeWindowMs)
         run.activeTimer = Runnable {
             if (isCurrent(run) && !run.finished && run.lifecycle.activeExpired(now())) cancel("active_window_expired")
         }.also { handler.postDelayed(it, maxOf(0, run.lifecycle.activeDeadline!! - now())) }
-        notifyChange(run, "临时本地连接已就绪，最多保留 120 秒；实际频段、Wi-Fi 7 和 MLO 等待接收端核验。")
+        notifyChange(run, if(run.userMode) "临时连接已就绪。请把连接码交给电脑，再填回传码核对配对；本轮最多 300 秒。" else "临时本地连接已就绪，最多保留 120 秒；实际频段、Wi-Fi 7 和 MLO 等待接收端核验。")
     }
 
     private fun stopped(run: Run) {
@@ -286,17 +323,19 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
 
     private fun closeOwned(run: Run, owned: WifiManager.LocalOnlyHotspotReservation, state: String,
                            preserveCurrentReservation: Boolean = false) {
-        if (!preserveCurrentReservation && !run.fixtureSettled && run.fixture != null) {
+        if (!preserveCurrentReservation && !run.fixtureSettled && (run.fixture != null || run.user != null)) {
             if (run.fixtureClosing) return
             run.fixtureClosing = true
             if (fixtureLeaseId == run.id) fixtureLeaseId = null
-            run.fixture!!.stop("CANCELLED") { settled ->
+            val afterStop: (Boolean) -> Unit = { settled ->
                 run.fixtureSettled = true
-                run.record.put("fixedFileFixture", run.fixture!!.status())
-                run.record.getJSONObject("cleanup").put("fixtureWorkerSettledBeforeApRelease", settled)
+                run.fixture?.let { run.record.put("fixedFileFixture", it.status()) }
+                run.user?.let { run.record.put("userFlow",it.status()) }
+                run.record.getJSONObject("cleanup").put(if(run.userMode) "userWorkerSettledBeforeApRelease" else "fixtureWorkerSettledBeforeApRelease", settled)
                 if (!settled) { run.lifecycle.markUncertain(); localRetryLocked = true }
                 closeOwned(run, owned, state, false)
             }
+            if(run.userMode) run.user!!.stop("CANCELLED", afterStop) else run.fixture!!.stop("CANCELLED", afterStop)
             return
         }
         var closeReturned = false
@@ -343,6 +382,7 @@ internal class LocalHotspotSession(context: Context, private val changed: (Strin
         catch (error: Exception) { event(run, "wifi_observation_stop_exception").put("errorType", error.javaClass.simpleName) }
         run.observer = null
         run.fixture?.let { run.record.put("fixedFileFixture", it.status()) }
+        run.user?.let { run.record.put("userFlow",it.status()) }
         wipeCredentials(run)
         localRetryLocked = localRetryLocked || run.lifecycle.uncertain
         run.record.put("state", "finished").put("finishedAtUtc", Instant.now().toString())

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>万维 · 临时投屏</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;color:#eef5fe;background:#0d131e;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+[hidden]{display:none!important}main{max-width:600px;margin:auto;padding:clamp(32px,10vh,95px) 23px 30px}
+header,aside,footer{display:flex;align-items:center;gap:12px}header{color:#8eead5;font-size:22px;font-weight:750;margin-bottom:38px}
+header small{font-weight:500;letter-spacing:2px;font-size:11px}header span{margin-left:auto;font-size:14px;font-weight:500}
+h1,p{margin:0}h1{font-size:30px;line-height:1.25}p{color:#b8c6d8;font-size:15px;margin-top:14px}
+section{padding:24px;margin-top:22px;border-radius:22px;background:#1b2735;border:1px solid #304356}
+input,button{color:inherit;border:0;background:#293b50;border-radius:11px;padding:12px 14px;min-height:46px;font:inherit;font-weight:650}
+button{cursor:pointer}input:focus-visible,button:focus-visible{outline:3px solid #95ccff;outline-offset:3px}
+button:disabled{opacity:.5}input{background:#0f1926;border:1px solid #465e78;width:100%;font-size:26px;text-align:center;letter-spacing:.16em;margin:8px 0 14px}
+button#join{color:#092a29;background:#85ead2;width:100%}#status{color:#91efd4;margin:14px 0 0;overflow-wrap:anywhere}#status:empty{display:none}.note{font-size:13px;color:#a9b6c8}
+#stage{position:fixed;inset:0;background:#04090e;display:flex;flex-direction:column;justify-content:center}
+aside{padding:calc(10px + env(safe-area-inset-top)) 16px 10px;color:#9cead8;font-size:14px;flex-wrap:wrap}#stats{margin-left:auto;color:#b0c1d8;font-size:13px;font-variant-numeric:tabular-nums}
+#panel{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+canvas{object-fit:contain;max-width:100%;max-height:100%;width:100%;height:100%;display:block}
+footer{padding:10px 16px calc(10px + env(safe-area-inset-bottom));justify-content:center}footer button{padding:8px 15px;min-height:40px;font-size:14px}#stop{background:#503334;color:#ffc4bd}
+#stage:fullscreen{background:#000}#stage:fullscreen aside,#stage:fullscreen footer{display:none}
+@media(orientation:landscape) and (max-height:520px){aside{padding:4px 12px}footer{padding:2px 10px 4px}footer button{min-height:30px;padding:3px 12px}}
+</style>
+</head>
+<body>
+<main id="login">
+<header><svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><path d="M8 9 18 3.5 28 9 M2 14.5 11 32 18 20 25 32 34 14.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/></svg>万维 <small>WANWEI</small><span>投屏实验</span></header>
+<h1>在此设备上看电脑画面</h1>
+<p>输入电脑上显示的投屏码。电脑确认后才会发送画面。横屏观看效果更好。</p>
+<section>
+<form id="connect"><label for="pin">本次投屏码</label><input id="pin" required type="text" maxlength="16" autocomplete="off" placeholder="0000 0000" pattern="[0-9]{8}" inputmode="numeric"><button id="join">请求观看</button></form>
+<div id="status" role="status"></div><button id="back" hidden style="margin-top:14px">取消等待</button>
+</section>
+<p class="note">通过本次临时 Wi-Fi 连接，只传画面，不传声音或控制指令。未开启应用层端到端加密，请只在可信设备上观看非敏感内容。离开页面即停止。</p>
+</main>
+<div id="stage" hidden><aside>●　投屏中<span id="stats">等待第一帧</span></aside><div id="panel"><canvas id="screen" width="1" height="1" aria-label="来自电脑的投屏画面"></canvas></div>
+<footer><button id="full">全屏</button><button id="stop">结束观看</button></footer></div>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), stage=el('stage'), canvas=el('screen'), ctx=canvas.getContext('2d',{alpha:false});
+let conn=null,count=0,previous=0,mark=0,started=0,wait=0;
+function finish(message){
+ const old=conn;conn=null;
+ if(old) {try{if(old.readyState===1)old.send('stop');old.close()}catch(_){}}
+ clearTimeout(wait);
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ canvas.width=1;canvas.height=1;stage.hidden=true;el('login').hidden=false;
+ el('pin').value='';el('status').textContent=message;el('join').disabled=false;el('back').hidden=true
+}
+const display=()=>new Promise(r=>requestAnimationFrame(r));
+const rehearsal=location.hostname==='127.0.0.1';
+if(rehearsal){
+ document.title='万维 · 本机试投';
+ document.querySelector('header span').textContent='本机试投';
+ document.querySelector('h1').textContent='在本机观看动态测试图';
+ document.querySelector('h1+p').textContent='输入万维窗口显示的 8 位投屏码，试投最长 5 分钟。';
+ document.querySelector('.note').textContent='仅在这台电脑内传送生成的画面。不采集桌面或声音，不切换 Wi-Fi。离开页面即停止。';
+ el('join').textContent='观看测试图';
+}
+el('pin').addEventListener('input',()=>{el('pin').value=el('pin').value.replace(/[^\d]/g,'').slice(0,8)});
+function guard(ms){clearTimeout(wait);wait=setTimeout(()=>finish('等候超时，画面已清除。请重新连接。'),ms)}
+el('connect').onsubmit=e=>{
+ e.preventDefault();if(conn)return;
+ let code=el('pin').value;el('pin').value='';el('join').disabled=true;
+ el('status').textContent='正在核对本次投屏码…';el('back').hidden=false;guard(12000);
+ const ws=conn=new WebSocket('ws://'+location.host+'/screen');
+ count=previous=0;el('stats').textContent='等待第一帧';
+ ws.onopen=()=>{if(conn===ws)ws.send(code);code=''};
+ ws.onclose=()=>{if(conn===ws)finish('本次投屏已结束，画面已清除。')};
+ ws.onerror=()=>{if(conn===ws)finish('无法连接，可能已结束、已有接收端或尝试次数已用完。')};
+ ws.onmessage=async e=>{
+   if(conn!==ws)return;
+   if(typeof e.data==='string'){
+     if(e.data==='waiting'){guard(50000);el('status').textContent=rehearsal?'正在启动本机试投…':'请在电脑上确认，最长 45 秒。';return}
+     if(e.data==='ready'){guard(15000);mark=started=performance.now();ws.send('start');return}
+     if(e.data==='idle'){guard(15000);ws.send('drawn');return}
+     finish(({wrong:'投屏码不正确，请重新输入。',locked:'尝试次数已用完，请重新建网。',busy:'已有接收端。',denied:'对方未同意，未接收画面。',ended:'投屏结束，画面已清除。'})[e.data]||'连接已结束。');return
+   }
+   guard(15000);
+   if(!(e.data instanceof Blob)||e.data.size>67108864)return finish('画面超出接收能力。');
+   let url=URL.createObjectURL(e.data);
+   try{
+     const img=new Image();img.src=url;await img.decode();
+     if(conn!==ws)return;
+     if(!img.width||!img.height||img.width*img.height>16777216)throw Error('size');
+     if(canvas.width!==img.width||canvas.height!==img.height){canvas.width=img.width;canvas.height=img.height}
+     el('login').hidden=true;stage.hidden=false;
+     await display();if(conn!==ws)return;
+     ctx.drawImage(img,0,0);count++;const t=performance.now();
+     canvas.dataset.frames=String(count);
+     if(count===1||t-mark>=700){
+       el('stats').textContent=img.width+' × '+img.height+(count>1?'　'+((count-previous)*1000/Math.max(1,t-mark)).toFixed(1)+' 帧/秒':'');
+       previous=count;mark=t
+     }
+     if(ws.readyState===1)ws.send('drawn')
+   }catch(_){if(conn===ws)finish('浏览器未能显示画面。')}finally{URL.revokeObjectURL(url)}
+ };
+};
+el('stop').onclick=el('back').onclick=()=>finish('已结束观看，画面已清除。');
+el('full').hidden=!stage.requestFullscreen;
+el('full').onclick=()=>stage.requestFullscreen().catch(()=>{el('full').hidden=true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&conn)finish('页面已隐藏，投屏已停止。')});
+window.addEventListener('pagehide',()=>finish('已离开接收页面。'));
+</script></body></html>

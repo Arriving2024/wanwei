@@ -5,4 +5,5 @@ gradlew text eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.jar binary
+*.png binary
 references/upstream/** -text

@@ -12,12 +12,16 @@
 !/Install-Android.cmd
 !/apps/
 !/scripts/
+!/site/
 !/protocol/
 !/.github/
 !/docs/
 /docs/*
 !/docs/building.md
 !/docs/roadmap.md
+!/docs/wanwei-preview.md
+!/docs/wanwei-0.5.md
+!/docs/airdrop-interop.md
 !/docs/github-reuse-plan.md
 !/docs/apple-p0-quickstart.md
 !/docs/windows-portable-package.md

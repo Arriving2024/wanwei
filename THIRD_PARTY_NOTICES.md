@@ -1,6 +1,16 @@
 # 第三方参考源码声明
 
-更新：2026-10-15。
+更新于 2026-12-27。
+
+## Windows 本地二维码与访客服务
+
+自 0.4.1 起，Windows 客户端使用 [QRCoder 1.8.0](https://www.nuget.org/packages/QRCoder/1.8.0) 在设备本机生成二维码。Copyright (c) 2013-2025 Raffael Herrmann。按 MIT 许可分发。版本及内容摘要见 Windows 项目的 packages.lock.json，原版许可见便携包 licenses/QRCoder/1.8.0/LICENSE.txt。
+
+访客服务使用 ASP.NET Core 的 Kestrel。便携包随附 .NET、Windows Desktop 与 ASP.NET Core 运行时和对应许可。Windows 及安卓共用本项目的本地访客页。浏览器测试、工程解析和扫码核验工具没有打入客户端。
+
+## ZXing Core
+
+Android 自 0.4.0 起使用 [ZXing Core 3.5.4](https://github.com/zxing/zxing/tree/zxing-3.5.4/core) 在本机生成 Wi-Fi 和收发页面二维码。Copyright ZXing authors，按 Apache License 2.0 分发。许可全文见 [LICENSE](LICENSE) 及安装包内 assets 目录。
 
 本文记录随项目保存的第三方参考文件与构建入口。**Windows 自 v0.2.0 起，已改造采用 Microsoft WiFiDirect 示例的广播、Custom pairing 设置与 UI 线程连接流程；v0.3.1 新增改造采用同一示例的系统关联查询。** Android AOSP 示例仍作流程参考，原 Java 文件未直接编译引入。完整许可证与原始源文件一并存放。项目原创源码按根目录 Apache-2.0 许可分发，不替代第三方材料原许可。
 

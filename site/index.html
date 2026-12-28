@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f7f8f2">
+  <meta name="description" content="万维让手机和电脑在身边建起临时 Wi-Fi，面对面收发大文件，或用浏览器观看电脑画面。了解万维的预览进度和公开版本。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>万维 Wanwei · 面对面，直接传</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=050b1">
+  <script src="./site.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">跳到正文</a>
+<header class="wrap">
+  <a class="brand" href="#top" aria-label="万维首页"><img src="./mark.svg" width="40" height="40" alt="">万维<span>Wanwei</span></a>
+  <nav aria-label="网站导航"><a href="#guide">如何使用</a><a href="#time">估算用时</a><a href="#faq">常见问题</a></nav>
+  <div class="top-actions">
+    <a class="repo" href="https://github.com/Arriving2024/wanwei" aria-label="在 GitHub 查看万维仓库">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="pill small" href="#download">下载万维 <span aria-hidden="true">↓</span></a>
+  </div>
+</header>
+<main id="main">
+  <div class="wrap hero">
+    <div class="copy">
+      <p class="eyebrow"><i></i>万维 0.5.0 <span>公开测试版 · Beta 1</span></p>
+      <h1>不用数据线，<br><em>大文件也能传。</em></h1>
+      <p class="lead">用临时 Wi-Fi 直连手机和电脑，对方用相机和浏览器即可收发。无需共用路由器，文件也不用上传到云端。</p>
+      <div class="actions"><a class="pill" href="#download">获取万维 <span aria-hidden="true">↓</span></a><a class="link" href="#guide">看看怎么传 <span aria-hidden="true">↘</span></a></div>
+      <p class="support">Android · Windows <span></span> 访客可用浏览器</p>
+    </div>
+    <figure class="hero-art">
+      <div class="stage" id="stage" data-mode="share" aria-hidden="true">
+        <div class="halo"></div><div class="orbit"></div><div class="orbit two"></div>
+        <div class="laptop">
+          <div class="display">
+            <div class="displaybar"><img alt="" src="./mark.svg"> 万维<span></span><i></i> 附近收发</div>
+            <div class="film"></div>
+            <div class="screenfooter">
+              <div class="document"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M10 11v5l4-2.5z"/></svg></div>
+              <div class="filename">山谷日落.mp4<span>4 GiB</span></div>
+              <div class="tick">✓</div>
+            </div>
+            <div class="onair">●&ensp;正在投屏</div>
+          </div>
+          <div class="base"></div>
+        </div>
+        <div class="phone">
+          <div class="ear"></div>
+          <div class="wallpaper"></div>
+          <div class="phoneinfo">
+            <img alt="" src="./mark.svg"><b>已收到</b><span>山谷日落.mp4</span>
+            <div class="progress"><div></div></div>
+            <small>4 GiB&emsp; · &emsp;100%</small>
+          </div>
+          <div class="play">▶</div>
+          <div class="homebar"></div>
+        </div>
+        <div class="wireless"><svg viewBox="0 0 56 56"><path d="M9 21q19-16 38 0M16 29q12-10 24 0M23 37q5-4 10 0"/><circle cx="28" cy="44" r="2" fill="currentColor" stroke="none"/></svg></div>
+        <div class="spark">✦</div><div class="spark tiny">✦</div>
+      </div>
+      <figcaption>
+        <div class="selector" role="group" aria-label="切换功能示意图">
+          <button type="button" data-mode="share" aria-pressed="true">传文件</button>
+          <button type="button" data-mode="cast" aria-pressed="false">投屏</button>
+        </div>
+        <span id="mode-copy" aria-live="polite">收发示意 · 不读取文件</span>
+      </figcaption>
+    </figure>
+  </div>
+  <section class="wrap evidence" aria-label="开发预览验证进度">
+    <div><b>4 GiB <small>+</small></b><p>模拟器与电脑双向传输通过</p></div>
+    <div><b>0 <small>个账号</small></b><p>附近收发无需注册或登录</p></div>
+    <div><b>1 <small>个浏览器</small></b><p>访客无需安装应用即可试用</p></div>
+  </section>
+  <section id="guide" class="wrap guide">
+    <div class="section-copy">
+      <p class="kicker">使用指南 <span>/ 01</span></p>
+      <h2>谁在你身边？</h2>
+      <p class="muted">选一个场景，看看两台设备各自怎么操作。</p>
+      <div class="choices" role="group" aria-label="选择使用方式">
+        <button type="button" aria-pressed="true" aria-controls="walk1" data-walk="1">手机和电脑互传</button>
+        <button type="button" aria-pressed="false" aria-controls="walk2" data-walk="2">对方没装万维</button>
+        <button type="button" aria-pressed="false" aria-controls="walk3" data-walk="3">电脑投屏</button>
+      </div>
+      <div aria-live="polite">
+        <div id="walk1">
+          <ol>
+            <li><b>在安卓手机上选文件</b>点「选择文件」或「让对方发给我」，按提示建立临时 Wi-Fi。</li>
+            <li><b>在电脑上点「连接手机」</b>按手机上的两步提示填写网络信息、端口和 8 位收发码。也可尝试蓝牙发现。</li>
+            <li><b>双方核对后收发</b>核对文件名和大小，在手机上确认。收到后记得另存，再结束连接。</li>
+          </ol>
+        </div>
+        <div id="walk2" hidden>
+          <ol>
+            <li><b>只需一台设备装万维</b>在 Windows 点「让对方扫码」，或在安卓选择发送或接收。</li>
+            <li><b>对方依次扫两个码</b>用相机先加入临时 Wi-Fi，再打开本次收发页。没有互联网时保持连接。</li>
+            <li><b>输入 8 位收发码</b>在浏览器选择或接收文件，由建网一方核对并确认。iPhone 和 iPad 的 Safari 真机体验仍待验证。</li>
+          </ol>
+        </div>
+        <div id="walk3" hidden>
+          <ol>
+            <li><b>在 Windows 点「开始投屏」</b>单机体验可点「本机试投」，打开本机观看页并填入投屏码。无需换网。</li>
+            <li><b>投到身边的设备</b>另选动态测试图或系统窗口。对方扫码加入临时网络，再扫码打开观看页，填码后由电脑确认。</li>
+            <li><b>随时停止展示</b>只传画面，不传声音，不开放远程控制。当前为单人观看实验，真机延迟待测。</li>
+          </ol>
+        </div>
+      </div>
+      <p class="aside">系统可能提示切换 Wi-Fi。若你需要保留现有连接，请先取消本次操作。</p>
+    </div>
+    <figure class="appview" id="appview">
+      <div class="shot active" id="shot1"><img src="./media/windows.png" width="988" height="814" alt="Windows 万维首页，包含连接手机、让对方扫码、开始投屏与检查链路入口"></div>
+      <div class="shot mobile" id="shot2" hidden><img src="./media/home50.png" width="1080" height="2400" alt="安卓万维首页，可选择文件或让对方发给我"></div>
+      <div class="shot" id="shot3" hidden><img src="./media/windows-cast.png" width="908" height="719" alt="Windows 投屏实验设置，可选择流畅优先或文字优先"></div>
+      <figcaption id="screencap">Windows 预览版界面 · 0.5.0</figcaption>
+    </figure>
+  </section>
+  <section id="time" class="wrap time">
+    <div class="howlong">
+      <p class="kicker">用时估算 <span>/ 02</span></p>
+      <h2>这条视频，<br>多久能传完？</h2>
+      <p>换一个文件大小，拖动速度滑块，算算理想情况下需要多久。</p>
+      <div class="result"><span>预计传输</span><output id="duration" for="speed" aria-live="polite">52 秒</output></div>
+    </div>
+    <div class="calculator">
+      <div class="sizes" role="group" aria-label="选择文件大小">
+        <strong>文件大小</strong>
+        <div><button type="button" data-size="1" aria-pressed="false">1 GiB</button><button type="button" data-size="4" aria-pressed="true">4 GiB</button><button type="button" data-size="16" aria-pressed="false">16 GiB</button><button type="button" data-size="64" aria-pressed="false">64 GiB</button></div>
+      </div>
+      <label for="speed">假设持续速度 <output id="rate" for="speed">80 MiB/s</output></label>
+      <input type="range" id="speed" min="5" max="240" step="5" value="80">
+      <div class="scale"><span>5 MiB/s</span><span>240 MiB/s</span></div>
+      <p class="math" id="formula">4,096 MiB ÷ 80 MiB/s ≈ 52 秒</p>
+      <p class="footnote">这是计算示例，不代表设备实测速度。未计入建连、生成临时副本、校验及另存时间。大文件请预留充足空间。</p>
+      <noscript><p>启用 JavaScript 后可以调整估算参数。</p></noscript>
+    </div>
+  </section>
+  <section id="download" class="wrap download">
+    <div class="section-copy">
+      <p class="kicker">获取万维 <span>/ 03</span></p>
+      <h2>在身边，试一试。</h2>
+      <p class="muted">临时 Wi-Fi 可能影响原网络。附近收发和投屏尚未提供应用层端到端加密，请只与身边可信的人试传非敏感内容。</p>
+    </div>
+    <!-- DISTRIBUTION:BEGIN -->
+    <div class="downloads" data-channel="public">
+      <h3>万维 <span>0.5.0 Beta 1</span></h3>
+      <div class="apk-box">
+        <div class="apk-info">
+          <a class="pill" id="apk" href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/wanwei-android-0.5.0-preview.apk">下载安卓 APK <span aria-hidden="true">↓</span></a>
+          <p>Android 8 及以上 · 1.1 MiB<br>开发证书签名</p>
+        </div>
+        <figure class="apk-qr">
+          <img src="./media/android-0.5.0-qr.png" width="720" height="720" alt="用安卓手机扫码下载万维 0.5.0 Beta 1 APK">
+          <figcaption>手机扫码下载 APK</figcaption>
+        </figure>
+      </div>
+      <p class="install-tip">下载后打开 APK，确认应用名为「万维」。遇到签名冲突时请保留原应用。若内置浏览器无法下载，可用系统浏览器打开本页。</p>
+      <a class="file" id="windows" href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/wanwei-windows-0.5.0-win-x64.zip"><div>下载 Windows 便携版<span>x64 · 81.2 MiB · 未签名，完整解压后运行</span></div></a>
+      <p class="install-tip">iPhone 和 iPad 可试用浏览器访客功能，暂未提供可安装的 iOS 应用。</p>
+      <div class="more">
+        <a href="https://github.com/Arriving2024/wanwei/releases/tag/v0.5.0-beta.1">版本说明与源码 ↗</a>
+        <a href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/SHA256SUMS.txt">核对 SHA-256</a>
+        <a href="https://github.com/Arriving2024/wanwei/releases/tag/p0-0.3.1">旧版 0.3.1 ↗</a>
+      </div>
+    </div>
+    <!-- DISTRIBUTION:END -->
+  </section>
+  <section id="faq" class="wrap faq">
+    <div><p class="kicker">常见问题 <span>/ 04</span></p><h2>开始前，<br>你可能想问。</h2></div>
+    <div class="answers">
+      <details open><summary>附近传文件，要经过万维服务器吗？</summary><p>文件和投屏画面直接在两台设备之间传递。安卓手机或 Windows 电脑临时提供连接和访客页面，结束会话就关闭。这个官网只介绍产品和提供下载，不接收文件。</p></details>
+      <details><summary>原来的 Wi-Fi 会断开吗？</summary><p>有可能。能否同时连接由硬件、驱动和系统决定。系统若提示断开原 WLAN，可以取消。传输结束后请检查原网络。正在远程控制电脑时，建议先不要切换网络。</p></details>
+      <details><summary>文件大于 256 MiB 怎么办？</summary><p>0.5.0 已移除这个限制。安卓模拟器与 Windows 已通过单文件 4 GiB 加 73 字节的双向回环测试。Edge 和桌面 WebKit 与安卓收发代码在本机也完成了同等大小的上传与下载。真机速度和最大可用大小仍受空间、文件系统和浏览器影响。建议接收端预留两份文件的空间，暂不支持断点续传。</p></details>
+      <details><summary>Wi-Fi 7 会自动把两个频段的速度叠加吗？</summary><p>设备和接入点需要协商多链路运行（MLO）。双频热点可以让不同设备选择不同频段，单个文件能否用上多条链路要单独测。0.5.0 可检查系统报告的连接信息，尚未证实多链路提速。</p></details>
+      <details><summary>iPhone、iPad 需要安装万维吗？</summary><p>访客方案只需相机和浏览器。当前已用桌面 WebKit 验证收发流程，真实 Safari 和苹果设备仍待测试。苹果原生应用处于工程阶段，未提供 IPA。系统是否支持原生隔空投送互通取决于设备。</p></details>
+      <details><summary>必须登录聊天账号吗？</summary><p>附近收发和投屏不需要账号。消息收件箱是独立实验，可用示例消息体验。真实会话需要本人授权和相应平台支持。</p></details>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><img src="./mark.svg" width="34" height="34" alt="">万维<span>Wanwei</span></a>
+  <p>自由连接身边的设备。</p>
+  <a href="https://github.com/Arriving2024/wanwei">GitHub ↗</a>
+  <a href="https://github.com/Arriving2024/wanwei/blob/main/LICENSE">Apache-2.0 ↗</a>
+  <a href="#top">回到顶部 ↑</a>
+</footer>
+</body>
+</html>
