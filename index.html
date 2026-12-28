@@ -10,7 +10,7 @@
   <meta name="referrer" content="no-referrer">
   <title>万维 Wanwei · 面对面，直接传</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=050b1">
   <script src="./site.js" defer></script>
 </head>
 <body id="top">
@@ -26,7 +26,7 @@
 <main id="main">
   <div class="wrap hero">
     <div class="copy">
-      <p class="eyebrow"><i></i>万维 0.5.0 <span>开发预览</span></p>
+      <p class="eyebrow"><i></i>万维 0.5.0 <span>公开测试版 · Beta 1</span></p>
       <h1>不用数据线，<br><em>大文件也能传。</em></h1>
       <p class="lead">用临时 Wi-Fi 直连手机和电脑，对方用相机和浏览器即可收发。无需共用路由器，文件也不用上传到云端。</p>
       <div class="actions"><a class="pill" href="#download">获取万维 <span aria-hidden="true">↓</span></a><a class="link" href="#guide">看看怎么传 <span aria-hidden="true">↘</span></a></div>
@@ -142,13 +142,29 @@
     <div class="section-copy">
       <p class="kicker">获取万维 <span>/ 03</span></p>
       <h2>在身边，试一试。</h2>
-      <p class="muted">先用一份不含隐私的小文件开始。预览版仅有无线链路保护，访客收发和投屏尚未提供应用层端到端加密。</p>
+      <p class="muted">临时 Wi-Fi 可能影响原网络。附近收发和投屏尚未提供应用层端到端加密，请只与身边可信的人试传非敏感内容。</p>
     </div>
     <!-- DISTRIBUTION:BEGIN -->
     <div class="downloads" data-channel="public">
-      <h3>GitHub 公开实验版 <span>0.3.1</span></h3>
-      <p>仅限 Windows 和安卓双向收发 1 MiB 测试数据。本页展示的 0.5.0 大文件、访客和投屏功能仍在本地验证中。</p>
-      <a class="pill" href="https://github.com/Arriving2024/wanwei/releases/tag/p0-0.3.1">查看 0.3.1 下载与说明 <span aria-hidden="true">↗</span></a>
+      <h3>万维 <span>0.5.0 Beta 1</span></h3>
+      <div class="apk-box">
+        <div class="apk-info">
+          <a class="pill" id="apk" href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/wanwei-android-0.5.0-preview.apk">下载安卓 APK <span aria-hidden="true">↓</span></a>
+          <p>Android 8 及以上 · 1.1 MiB<br>开发证书签名</p>
+        </div>
+        <figure class="apk-qr">
+          <img src="./media/android-0.5.0-qr.png" width="720" height="720" alt="用安卓手机扫码下载万维 0.5.0 Beta 1 APK">
+          <figcaption>手机扫码下载 APK</figcaption>
+        </figure>
+      </div>
+      <p class="install-tip">下载后打开 APK，确认应用名为「万维」。遇到签名冲突时请保留原应用。若内置浏览器无法下载，可用系统浏览器打开本页。</p>
+      <a class="file" id="windows" href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/wanwei-windows-0.5.0-win-x64.zip"><div>下载 Windows 便携版<span>x64 · 81.2 MiB · 未签名，完整解压后运行</span></div></a>
+      <p class="install-tip">iPhone 和 iPad 可试用浏览器访客功能，暂未提供可安装的 iOS 应用。</p>
+      <div class="more">
+        <a href="https://github.com/Arriving2024/wanwei/releases/tag/v0.5.0-beta.1">版本说明与源码 ↗</a>
+        <a href="https://github.com/Arriving2024/wanwei/releases/download/v0.5.0-beta.1/SHA256SUMS.txt">核对 SHA-256</a>
+        <a href="https://github.com/Arriving2024/wanwei/releases/tag/p0-0.3.1">旧版 0.3.1 ↗</a>
+      </div>
     </div>
     <!-- DISTRIBUTION:END -->
   </section>

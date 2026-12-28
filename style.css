@@ -156,6 +156,24 @@ h3 span { color:var(--accent); white-space:nowrap }
 .downloads .file:hover::after { background:var(--mint) }
 .downloads .more { display:flex; flex-wrap:wrap; gap:10px 20px; margin-top:20px }
 .downloads .more a { font-size:14px; color:var(--accent); text-decoration:underline; text-underline-offset:4px }
+.apk-box { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:18px 0; padding-bottom:18px; border-bottom:1px solid var(--line) }
+.apk-box .pill { margin:0; gap:12px; font-size:16px }
+.apk-box p,.downloads .install-tip { font-size:14px; line-height:1.7 }
+.apk-box p { margin-top:12px }
+.apk-qr { flex:0 0 clamp(144px,13vw,180px); font-size:13px; text-align:center; color:var(--muted) }
+.apk-qr img { width:100%; height:auto; image-rendering:pixelated; border:1px solid var(--line); border-radius:12px; margin-bottom:4px }
+.downloads .install-tip { margin-top:16px }
+@media (min-width:761px) and (max-width:970px) {
+  .apk-box .pill { font-size:14px; padding-inline:14px; gap:8px }
+  .apk-box { gap:9px }
+  .apk-qr { flex-basis:138px }
+}
+@media (max-width:760px) {
+  .apk-box .pill,.apk-info { width:100% }
+  .apk-box p { text-align:center }
+  .apk-qr { display:none }
+  #download { gap:18px }
+}
 .faq { border-top:1px solid var(--line); grid-template-columns:.72fr 1.28fr }
 details { border-bottom:1px solid var(--line) }
 summary { min-height:71px; padding:20px 36px 20px 0; list-style:none; position:relative; font-weight:650; font-size:18px; line-height:1.6 }
